@@ -11,7 +11,9 @@
 #   * a backend with no sources yet is skipped, so `make` always succeeds
 
 CXX       ?= g++
-CXXFLAGS  ?= -O3 -march=native -std=c++17 -fPIC -Wall -Wextra
+# -march=native where the compiler supports it (Apple clang on arm64 may not)
+ARCHFLAG := $(shell $(CXX) -march=native -x c++ -E /dev/null >/dev/null 2>&1 && echo -march=native)
+CXXFLAGS  ?= -O3 $(ARCHFLAG) -std=c++17 -fPIC -Wall -Wextra
 LDFLAGS   ?= -shared
 NVCC      ?= nvcc
 NVCCFLAGS ?= -O3 -std=c++17 -Xcompiler -fPIC -arch=sm_86
