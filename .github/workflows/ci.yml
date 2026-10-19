@@ -26,3 +26,8 @@ jobs:
         run: make CXX=g++-12
       - name: Correctness harness
         run: python harness.py --backend ${{ matrix.backend }}
+      - name: Our unit tests (if this backend has any)
+        run: |
+          if [ -f tests/test_${{ matrix.backend }}.py ]; then
+            python tests/test_${{ matrix.backend }}.py
+          fi
