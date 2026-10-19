@@ -1,0 +1,5 @@
+numpy
+matplotlib
+# Only needed for benchmark.py's Qiskit Aer baseline curve
+qiskit
+qiskit-aer

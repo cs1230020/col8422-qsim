@@ -1,0 +1,28 @@
+# Mirrors the evaluation machine as closely as GitHub allows
+# (Ubuntu 22.04, GCC 12, Python 3.10) to catch hardcoded paths and
+# Makefile problems early. A backend that isn't implemented yet shows red;
+# the other backends still run (fail-fast is off).
+name: harness
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  harness:
+    runs-on: ubuntu-22.04
+    strategy:
+      fail-fast: false
+      matrix:
+        backend: [statevector, stabilizer, mps, dd]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.10"
+      - name: Install Python deps
+        run: pip install numpy
+      - name: Build with plain make (GCC 12)
+        run: make CXX=g++-12
+      - name: Correctness harness
+        run: python harness.py --backend ${{ matrix.backend }}
