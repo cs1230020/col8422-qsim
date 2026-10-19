@@ -58,8 +58,45 @@ For each week, note:
   far below the 2^20 bound, because many T gates act on qubits where Z_q is
   already (up to sign) in the stabilizer group, and the count is also capped
   at 2^n.
+- DD backend, first full version (`src/dd/dd.cpp`, `backends/dd.py`):
+  - QMDD-style vector DD: node = (level, two child pointers, two complex
+    weights), every path visits all n levels, a zero edge is (terminal, 0).
+    Qubit 0 is the root level, so the dense index has qubit 0 as its MSB,
+    matching the interface's bit-string order.
+  - Canonical form: per node |w0|^2 + |w1|^2 = 1 and the first nonzero
+    weight is real positive; the factor moves to the incoming edge. Each
+    node is then a unit vector, so |w_b|^2 is the conditional probability:
+    sampling is one O(n) root-to-leaf walk, and P(q = 1) is a memoised pass.
+  - Weight tolerance 1e-12: every real component goes through a table keyed
+    by round(x / tol) (plus the two neighbouring buckets), so weights that
+    differ only by rounding error become identical and nodes get shared.
+  - Gates: a 1-qubit U at level t recurses down to t and replaces
+    (e0, e1) by (U00 e0 + U01 e1, U10 e0 + U11 e1) with DD addition.
+    Controlled-U is psi' = P0_c psi + U_t P1_c psi, done in one top-down
+    pass (control above target: just apply U to the 1-branch).
+  - Garbage collection: mark from the root, rebuild the unique table with
+    live nodes, reset the compute tables. Runs when the table doubles.
+  - `.statevector` property (dense, n <= 26) for the harness's GHZ/QFT
+    fidelity checks at n = 16 and 20.
+- Dead end / performance: making controlled gates a single pass instead of
+  four (two projections, apply, add) changed almost nothing. Profiling with
+  callgrind showed malloc/free plus std::unordered_map taking about half the
+  time (one heap node per insert). Replacing every table with a flat
+  open-addressing map gave about 3.5x: random_universal n = 14 went from
+  85 s to 23 s.
+- Tests (`tests/test_dd.py`): full statevector compared amplitude by
+  amplitude (the DD keeps the global phase) on random circuits with all
+  gates and arbitrary U/CU angles; QFT on random non-zero basis inputs (the
+  harness's QFT|0> is symmetric and cannot catch bit-order bugs); forced
+  measurements; sampling TVD; GC forced after almost every gate; node counts
+  (BV = n + 1, GHZ = 2n - 1, basis state = n). Deliberately broken kernels
+  (addition ratio, projection, GC, bit order, inner-product conjugate) are
+  all caught.
+- Results: harness 15/15. BV n = 40 in about 0.8 ms with 41 nodes. Random
+  universal circuits get no sharing at all (exactly 2^n - 1 nodes), so the
+  DD is far slower than a statevector there, as predicted.
 - Next: Qiskit replay script for the near-Clifford overlay (benchmark.py has
-  no Qiskit version of that circuit); then the DD backend.
+  no Qiskit version of that circuit); benchmarks on JupyterHub.
 
 ### _Partner_ — Statevector (A) and MPS (C)
 
