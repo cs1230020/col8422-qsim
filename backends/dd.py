@@ -28,7 +28,19 @@ sys.path.insert(0, str(Path(__file__).parent.parent / 'src' / 'dd'))
 
 from simulator import QuantumSimulator, UnsupportedOperationError  # noqa: E402,F401
 
-_LIB_PATH = Path(__file__).resolve().parent.parent / "src" / "dd" / "libdd.so"
+import os
+_DIR = Path(__file__).resolve().parent.parent / "src" / "dd"
+if sys.platform == "win32":
+    if hasattr(os, "add_dll_directory"):
+        for p in (_DIR, Path(r"C:\msys64\ucrt64\bin")):
+            if p.exists():
+                try:
+                    os.add_dll_directory(str(p))
+                except Exception:
+                    pass
+    _LIB_PATH = _DIR / "libdd.dll" if (_DIR / "libdd.dll").exists() else _DIR / "libdd.so"
+else:
+    _LIB_PATH = _DIR / "libdd.so" if (_DIR / "libdd.so").exists() else _DIR / "libdd.dll"
 _MAX_DENSE_QUBITS = 26
 
 

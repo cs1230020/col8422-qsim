@@ -1,5 +1,6 @@
 # Build outputs (rebuilt by `make` on the evaluation machine)
 *.so
+*.dll
 *.o
 *.a
 build/

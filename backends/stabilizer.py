@@ -26,7 +26,19 @@ sys.path.insert(0, str(Path(__file__).parent.parent / 'src' / 'stabilizer'))
 
 from simulator import QuantumSimulator, UnsupportedOperationError  # noqa: E402
 
-_LIB_PATH = Path(__file__).resolve().parent.parent / "src" / "stabilizer" / "libstabilizer.so"
+import os
+_DIR = Path(__file__).resolve().parent.parent / "src" / "stabilizer"
+if sys.platform == "win32":
+    if hasattr(os, "add_dll_directory"):
+        for p in (_DIR, Path(r"C:\msys64\ucrt64\bin")):
+            if p.exists():
+                try:
+                    os.add_dll_directory(str(p))
+                except Exception:
+                    pass
+    _LIB_PATH = _DIR / "libstabilizer.dll" if (_DIR / "libstabilizer.dll").exists() else _DIR / "libstabilizer.so"
+else:
+    _LIB_PATH = _DIR / "libstabilizer.so" if (_DIR / "libstabilizer.so").exists() else _DIR / "libstabilizer.dll"
 
 
 def _load_lib() -> ctypes.CDLL:
