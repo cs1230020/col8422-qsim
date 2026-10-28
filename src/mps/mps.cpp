@@ -3,6 +3,13 @@
 // Vidal (PRL 2003) MPS representation for 1D quantum circuits.
 // Tensors A^[k] for k in 0..n-1 with bond dimensions chi_k <= chi_max.
 // Self-contained Hermitian Jacobi SVD without external library dependencies.
+//
+// The MPS is kept in mixed-canonical form with an orthogonality center oc_:
+// two-qubit gates first move the center onto the gate's block, so the SVD
+// gives the true Schmidt values and truncation to chi_max is optimal. The
+// discarded weight is accumulated and the state is renormalised after each
+// truncation. Single-qubit probabilities are local at the center (O(chi^2)).
+// Non-adjacent two-qubit gates are routed with SWAP chains.
 
 #include <algorithm>
 #include <cmath>
@@ -11,6 +18,7 @@
 #include <cstring>
 #include <memory>
 #include <random>
+#include <stdexcept>
 #include <string>
 #include <vector>
 
@@ -119,9 +127,13 @@ void hermitian_jacobi(int N, std::vector<cplx>& H, std::vector<double>& eigenval
     }
 }
 
-// SVD of M (rows x cols): M = U * S * V^\dagger
-// Truncates to rank <= chi_max
-void svd_truncate(const Matrix& M, int chi_max, Matrix& U_out, Matrix& SV_out) {
+// SVD of M (rows x cols): M = U * S * V^\dagger, truncated to rank <= chi_max.
+// Computed from the eigen-decomposition of H = M M^\dagger (Jacobi), so the
+// eigenvalues are the squared singular values. Returns U (left isometry) and
+// SV = U^\dagger M. *kept / *total receive the retained / total squared
+// singular values (the discarded weight is total - kept).
+void svd_truncate(const Matrix& M, int chi_max, Matrix& U_out, Matrix& SV_out,
+                  double* kept = nullptr, double* total = nullptr) {
     int m = M.rows;
     int l = M.cols;
 
@@ -147,9 +159,17 @@ void svd_truncate(const Matrix& M, int chi_max, Matrix& U_out, Matrix& SV_out) {
     for (int i = 0; i < m; ++i) order[i] = i;
     std::sort(order.begin(), order.end(), [&](int a, int b) { return ev[a] > ev[b]; });
 
+    double sum_all = 0.0;
+    for (int i = 0; i < m; ++i) sum_all += std::max(0.0, ev[i]);
+    // Keep singular values that are not numerically zero relative to the largest.
+    const double cutoff = std::max(1e-28, 1e-24 * std::max(0.0, ev[order[0]]));
     int r = 0;
-    while (r < m && r < l && r < chi_max && ev[order[r]] > 1e-24) ++r;
+    while (r < m && r < l && r < chi_max && ev[order[r]] > cutoff) ++r;
     if (r == 0) r = 1;
+    double sum_kept = 0.0;
+    for (int i = 0; i < r; ++i) sum_kept += std::max(0.0, ev[order[i]]);
+    if (kept) *kept = sum_kept;
+    if (total) *total = sum_all;
 
     U_out.resize(m, r);
     for (int i = 0; i < m; ++i) {
@@ -181,6 +201,17 @@ public:
     std::vector<Matrix> A0_;
     std::vector<Matrix> A1_;
 
+    // Mixed-canonical form: sites left of oc_ are left-isometric
+    // (sum_s A_s^dag A_s = I), sites right of oc_ are right-isometric
+    // (sum_s A_s A_s^dag = I), and site oc_ carries the whole norm.
+    // Then the SVD of a two-site block that contains oc_ gives the true
+    // Schmidt values, so truncation is optimal and the discarded weight is
+    // exactly the lost probability.
+    int oc_ = 0;
+    double discarded_ = 0.0;  // sum of discarded weights over all truncations
+    double fid_est_ = 1.0;    // product of kept weights: estimate of the state fidelity
+    int max_bond_ = 1;        // largest bond dimension reached
+
     MPSEngine(int n, unsigned long long seed, int chi_max = 64)
         : n_(n), chi_max_(chi_max), rng_(seed) {
         initialize(n, chi_max);
@@ -196,12 +227,84 @@ public:
         A0_.resize(n);
         A1_.resize(n);
 
-        // |0...0>: bond dimensions all 1
+        // |0...0>: bond dimensions all 1 (trivially canonical everywhere)
         for (int k = 0; k < n; ++k) {
             A0_[k].resize(1, 1, cplx(1.0, 0.0));
             A1_[k].resize(1, 1, cplx(0.0, 0.0));
         }
+        oc_ = 0;
+        discarded_ = 0.0;
+        fid_est_ = 1.0;
+        max_bond_ = 1;
     }
+
+    // Move the orthogonality center one site right: A[j] -> left isometry,
+    // the remainder (S V^dag) is absorbed into A[j+1]. Exact (no truncation).
+    void shift_right(int j) {
+        const int cl = A0_[j].rows, cr = A0_[j].cols;
+        Matrix M(2 * cl, cr);
+        for (int a = 0; a < cl; ++a)
+            for (int b = 0; b < cr; ++b) {
+                M(a, b) = A0_[j](a, b);
+                M(cl + a, b) = A1_[j](a, b);
+            }
+        Matrix U, SV;
+        svd_truncate(M, 1 << 30, U, SV);
+        const int r = U.cols;
+        A0_[j].resize(cl, r);
+        A1_[j].resize(cl, r);
+        for (int a = 0; a < cl; ++a)
+            for (int g = 0; g < r; ++g) {
+                A0_[j](a, g) = U(a, g);
+                A1_[j](a, g) = U(cl + a, g);
+            }
+        A0_[j + 1] = mat_mul(SV, A0_[j + 1]);
+        A1_[j + 1] = mat_mul(SV, A1_[j + 1]);
+    }
+
+    // Move the orthogonality center one site left: A[j] -> right isometry,
+    // the remainder is absorbed into A[j-1]. Uses M^dag = U (SV) so that
+    // M = (SV)^dag U^dag with U^dag row-orthonormal.
+    void shift_left(int j) {
+        const int cl = A0_[j].rows, cr = A0_[j].cols;
+        Matrix Md(2 * cr, cl);  // (M)^dag where M = [A0 A1] is cl x 2cr
+        for (int a = 0; a < cl; ++a)
+            for (int b = 0; b < cr; ++b) {
+                Md(b, a) = std::conj(A0_[j](a, b));
+                Md(cr + b, a) = std::conj(A1_[j](a, b));
+            }
+        Matrix U, SV;
+        svd_truncate(Md, 1 << 30, U, SV);
+        const int r = U.cols;
+        A0_[j].resize(r, cr);
+        A1_[j].resize(r, cr);
+        for (int g = 0; g < r; ++g)
+            for (int b = 0; b < cr; ++b) {
+                A0_[j](g, b) = std::conj(U(b, g));
+                A1_[j](g, b) = std::conj(U(cr + b, g));
+            }
+        Matrix R(cl, r);  // (SV)^dag
+        for (int a = 0; a < cl; ++a)
+            for (int g = 0; g < r; ++g) R(a, g) = std::conj(SV(g, a));
+        A0_[j - 1] = mat_mul(A0_[j - 1], R);
+        A1_[j - 1] = mat_mul(A1_[j - 1], R);
+    }
+
+    void move_center(int k) {
+        while (oc_ < k) { shift_right(oc_); ++oc_; }
+        while (oc_ > k) { shift_left(oc_); --oc_; }
+    }
+
+    double site_norm2(int q) const {
+        double s = 0.0;
+        for (const auto& z : A0_[q].data) s += std::norm(z);
+        for (const auto& z : A1_[q].data) s += std::norm(z);
+        return s;
+    }
+
+    double discarded_weight() const { return discarded_; }
+    double fidelity_estimate() const { return fid_est_; }
+    int max_bond() const { return max_bond_; }
 
     int bond_dim(int k) const {
         return (k >= 0 && k < n_) ? A0_[k].cols : 1;
@@ -228,6 +331,7 @@ public:
 
     // 2-qubit gate on adjacent sites k and k+1
     void apply2_adjacent(int k, const cplx* U) {
+        move_center(k);  // block (k, k+1) now contains the orthogonality center
         int chi_L = A0_[k].rows;
         int chi_R = A0_[k + 1].cols;
 
@@ -268,8 +372,18 @@ public:
         }
 
         Matrix U_svd, SV;
-        svd_truncate(M, chi_max_, U_svd, SV);
+        double kept = 0.0, total = 0.0;
+        svd_truncate(M, chi_max_, U_svd, SV, &kept, &total);
         int chi_new = U_svd.cols;
+        if (chi_new > max_bond_) max_bond_ = chi_new;
+        // In canonical form, total = current norm^2 and kept = norm^2 after
+        // truncation; rescale so the state stays normalised and record the loss.
+        if (total > 0.0 && kept > 0.0 && kept < total) {
+            discarded_ += (total - kept) / total;
+            fid_est_ *= kept / total;
+            const double f = std::sqrt(total / kept);
+            for (auto& z : SV.data) z *= f;
+        }
 
         // Unpack into site k and k+1
         A0_[k].resize(chi_L, chi_new);
@@ -289,6 +403,7 @@ public:
                 A1_[k + 1](g, b) = SV(g, 1 * chi_R + b);
             }
         }
+        oc_ = k + 1;  // U_svd is a left isometry, the norm sits in site k+1
     }
 
     // SWAP gate between adjacent sites k and k+1
@@ -411,42 +526,56 @@ public:
             E = std::move(next_E);
         }
 
-        return E(0, 0);
+        return E(0, 0) / site_norm2_total();
     }
 
-    // Probability of qubit q being |1>
+    // <psi|psi>: with the canonical form this is the norm of the center site.
+    double site_norm2_total() const { return site_norm2(oc_); }
+
+    // Probability of qubit q being |1>: with the center at q this is local.
     double prob1(int q) {
-        std::string pauli(n_, 'I');
-        pauli[q] = 'Z';
-        cplx exp_z = expectation(pauli);
-        double p1 = 0.5 * (1.0 - exp_z.real());
-        return std::max(0.0, std::min(1.0, p1));
+        move_center(q);
+        double n0 = 0.0, n1 = 0.0;
+        for (const auto& z : A0_[q].data) n0 += std::norm(z);
+        for (const auto& z : A1_[q].data) n1 += std::norm(z);
+        const double tot = n0 + n1;
+        return tot > 0.0 ? std::max(0.0, std::min(1.0, n1 / tot)) : 0.0;
+    }
+
+    // Project qubit q onto outcome b and renormalise (center stays at q,
+    // so the canonical form is preserved).
+    void project(int q, int b) {
+        move_center(q);
+        Matrix& keep = b ? A1_[q] : A0_[q];
+        Matrix& drop = b ? A0_[q] : A1_[q];
+        double nk = 0.0, tot = 0.0;
+        for (const auto& z : keep.data) nk += std::norm(z);
+        tot = nk;
+        for (const auto& z : drop.data) tot += std::norm(z);
+        if (nk <= 1e-300) throw std::runtime_error("projection onto a zero-probability outcome");
+        drop.data.assign(drop.data.size(), cplx(0.0, 0.0));
+        const double f = std::sqrt(tot / nk);
+        for (auto& z : keep.data) z *= f;
     }
 
     // Measure qubit q and collapse
     int measure(int q) {
-        double p1 = prob1(q);
+        const double p1 = prob1(q);
         std::uniform_real_distribution<double> dist(0.0, 1.0);
         int outcome = (dist(rng_) < p1) ? 1 : 0;
-
-        double prob = (outcome == 1) ? p1 : (1.0 - p1);
-        double factor = (prob > 1e-15) ? (1.0 / std::sqrt(prob)) : 0.0;
-
-        if (outcome == 1) {
-            A0_[q].data.assign(A0_[q].data.size(), cplx(0.0, 0.0));
-            for (auto& z : A1_[q].data) z *= factor;
-        } else {
-            A1_[q].data.assign(A1_[q].data.size(), cplx(0.0, 0.0));
-            for (auto& z : A0_[q].data) z *= factor;
-        }
+        if (p1 <= 0.0) outcome = 0;
+        if (p1 >= 1.0) outcome = 1;
+        project(q, outcome);
         return outcome;
     }
 
     // Sample shots bitstrings
     void sample(long long shots, char* out) {
         for (long long s = 0; s < shots; ++s) {
-            // Clone current MPS
+            // Clone the MPS and give the clone a fresh seed drawn from our own
+            // generator. (Copying rng_ unchanged made every shot identical.)
             MPSEngine clone = *this;
+            clone.rng_.seed(rng_());
             for (int q = 0; q < n_; ++q) {
                 int bit = clone.measure(q);
                 out[s * n_ + q] = bit ? '1' : '0';
@@ -580,6 +709,27 @@ int mps_swap(void* p, int a, int b) {
         0, 0, 0, 1
     };
     return guarded(h, [&] { h->engine->apply2(a, b, SWAP); });
+}
+
+double mps_discarded_weight(void* p) {
+    return static_cast<Handle*>(p)->engine->discarded_weight();
+}
+
+double mps_fidelity_estimate(void* p) {
+    return static_cast<Handle*>(p)->engine->fidelity_estimate();
+}
+
+int mps_max_bond(void* p) {
+    return static_cast<Handle*>(p)->engine->max_bond();
+}
+
+int mps_project(void* p, int q, int b, double* prob) {
+    auto* h = static_cast<Handle*>(p);
+    return guarded(h, [&] {
+        const double p1 = h->engine->prob1(q);
+        *prob = b ? p1 : 1.0 - p1;
+        h->engine->project(q, b);
+    });
 }
 
 int mps_measure(void* p, int q, int* out) {

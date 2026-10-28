@@ -2,9 +2,13 @@
 # Member C: MPSSimulator.
 #
 # The C++ kernel (src/mps/mps.cpp, built by `make` into src/mps/libmps.so)
-# stores the state in Matrix Product State (MPS) form with SVD truncation
-# and bond dimension control. This file is a ctypes wrapper: argument checking,
-# matrix conversion, and gate dispatch.
+# stores the state in Matrix Product State (MPS) form, kept in mixed-canonical
+# form, with SVD truncation at bond dimension chi_max (default 64). Truncation
+# is the only approximation: the discarded weight is tracked and exposed as
+# `discarded_weight` and `fidelity_estimate` (product of kept weights; 1.0 means
+# the simulation is exact).
+# This file is a ctypes wrapper: argument checking, matrix conversion, and
+# gate dispatch.
 
 from __future__ import annotations
 
@@ -12,6 +16,7 @@ import ctypes
 import math
 import random
 import sys
+import warnings
 from collections import Counter
 from pathlib import Path
 
@@ -19,21 +24,23 @@ import numpy as np
 
 sys.path.insert(0, str(Path(__file__).parent.parent / 'src' / 'mps'))
 
-from simulator import QuantumSimulator, UnsupportedOperationError  # noqa: E402
+from simulator import QuantumSimulator, UnsupportedOperationError  # noqa: E402,F401
 
 import os
 _DIR = Path(__file__).resolve().parent.parent / "src" / "mps"
 if sys.platform == "win32":
+    # Windows development only: the MinGW runtime directory can be given via
+    # QSIM_DLL_DIR (no hardcoded local paths). Ignored on Linux/macOS.
     if hasattr(os, "add_dll_directory"):
-        for p in (_DIR, Path(r"C:\msys64\ucrt64\bin")):
-            if p.exists():
+        for p in (_DIR, os.environ.get("QSIM_DLL_DIR")):
+            if p and Path(p).exists():
                 try:
                     os.add_dll_directory(str(p))
                 except Exception:
                     pass
     _LIB_PATH = _DIR / "libmps.dll" if (_DIR / "libmps.dll").exists() else _DIR / "libmps.so"
 else:
-    _LIB_PATH = _DIR / "libmps.so" if (_DIR / "libmps.so").exists() else _DIR / "libmps.dll"
+    _LIB_PATH = _DIR / "libmps.so"
 
 
 def _load_lib() -> ctypes.CDLL:
@@ -67,6 +74,14 @@ def _load_lib() -> ctypes.CDLL:
     lib.mps_expectation.restype = ci
     lib.mps_statevector.argtypes = [vp, dp]
     lib.mps_statevector.restype = ci
+    lib.mps_project.argtypes = [vp, ci, ci, dp]
+    lib.mps_project.restype = ci
+    lib.mps_discarded_weight.argtypes = [vp]
+    lib.mps_discarded_weight.restype = ctypes.c_double
+    lib.mps_fidelity_estimate.argtypes = [vp]
+    lib.mps_fidelity_estimate.restype = ctypes.c_double
+    lib.mps_max_bond.argtypes = [vp]
+    lib.mps_max_bond.restype = ci
     return lib
 
 
@@ -78,6 +93,10 @@ def _get_lib() -> ctypes.CDLL:
     if _lib is None:
         _lib = _load_lib()
     return _lib
+
+
+def lib_discarded(h) -> float:
+    return _get_lib().mps_discarded_weight(h)
 
 
 def _mat(m00: complex, m01: complex, m10: complex, m11: complex):
@@ -146,7 +165,7 @@ class MPSSimulator(QuantumSimulator):
     def _check_qubit(self, q: int) -> None:
         self._require_init()
         if not isinstance(q, int) or q < 0 or q >= self._n:
-            raise IndexError(f"Qubit index {q} out of range for n={self._n}")
+            raise ValueError(f"Qubit index {q!r} out of range for n={self._n}")
 
     # ------------------------------------------------------------------
     # Common interface
@@ -160,6 +179,7 @@ class MPSSimulator(QuantumSimulator):
             lib.mps_destroy(self._h)
         self._h = lib.mps_create(n, random.getrandbits(64), self._chi_max)
         self._n = n
+        self._warned = False
 
     def apply_1q_gate(self, gate: str, qubit: int, **params) -> None:
         self._check_qubit(qubit)
@@ -168,7 +188,7 @@ class MPSSimulator(QuantumSimulator):
         elif gate == "U":
             m = _u3(params)
         else:
-            raise UnsupportedOperationError(f"Unsupported 1Q gate: {gate!r}")
+            raise ValueError(f"Unknown single-qubit gate {gate!r}")
         self._check(_get_lib().mps_apply1(self._h, qubit, m))
 
     def apply_2q_gate(self, gate: str, ctrl: int, tgt: int, **params) -> None:
@@ -188,7 +208,18 @@ class MPSSimulator(QuantumSimulator):
             m = _u3(params)
             self._check(lib.mps_apply_ctrl(self._h, ctrl, tgt, m))
         else:
-            raise UnsupportedOperationError(f"Unsupported 2Q gate: {gate!r}")
+            raise ValueError(f"Unknown two-qubit gate {gate!r}")
+        self._warn_if_truncated()
+
+    def _warn_if_truncated(self) -> None:
+        # Truncation is this backend's one approximation: make it visible.
+        if not self._warned and lib_discarded(self._h) > 1e-10:
+            self._warned = True
+            warnings.warn(
+                f"MPS bond dimension reached chi_max={self._chi_max}; the state is now "
+                f"approximate (discarded weight {lib_discarded(self._h):.2e}; see fidelity_estimate). "
+                "Use MPSSimulator(chi_max=...) for more accuracy.",
+                RuntimeWarning, stacklevel=3)
 
     def measure(self, qubit: int) -> int:
         self._check_qubit(qubit)
@@ -233,3 +264,33 @@ class MPSSimulator(QuantumSimulator):
         self._check(_get_lib().mps_statevector(self._h, buf))
         arr = np.ctypeslib.as_array(buf).reshape((dim, 2))
         return arr[:, 0] + 1j * arr[:, 1]
+
+    @property
+    def discarded_weight(self) -> float:
+        """Sum over all truncations of the discarded weight fraction (0 = exact)."""
+        self._require_init()
+        return _get_lib().mps_discarded_weight(self._h)
+
+    @property
+    def fidelity_estimate(self) -> float:
+        """Product of the kept weight fractions: estimate of |<exact|mps>|^2
+        (1.0 when no truncation has happened)."""
+        self._require_init()
+        return _get_lib().mps_fidelity_estimate(self._h)
+
+    @property
+    def max_bond_dim(self) -> int:
+        """Largest bond dimension reached so far (truncation starts at chi_max)."""
+        self._require_init()
+        return _get_lib().mps_max_bond(self._h)
+
+    def seed(self, seed: int) -> None:
+        self._require_init()
+        _get_lib().mps_seed(self._h, seed)
+
+    def project(self, qubit: int, outcome: int) -> float:
+        """Force a measurement outcome; returns its probability (before collapse)."""
+        self._check_qubit(qubit)
+        prob = ctypes.c_double()
+        self._check(_get_lib().mps_project(self._h, qubit, outcome, ctypes.byref(prob)))
+        return prob.value

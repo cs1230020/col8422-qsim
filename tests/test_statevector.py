@@ -25,6 +25,7 @@ from backends.statevector import StatevectorSimulator  # noqa: E402
 from circuits import (bv_circuit, bv_expected_outcome, ghz, ghz_statevector,  # noqa: E402
                       qft, qft_statevector, random_universal)
 from reference import RefSim  # noqa: E402
+import _checks  # noqa: E402
 from simulator import UnsupportedOperationError  # noqa: E402
 
 TOL = 1e-9
@@ -147,20 +148,54 @@ def test_measurement_and_sample():
 
 
 def test_error_handling():
-    print("Testing error handling ...")
-    sim = StatevectorSimulator()
-    sim.initialize(3)
-    try:
-        sim.apply_1q_gate("NOT_A_GATE", 0)
-        assert False, "Should raise UnsupportedOperationError"
-    except UnsupportedOperationError:
-        pass
+    print("Testing error handling (ValueError per the interface) ...")
+    _checks.check_errors(_make)
+    print("  PASS")
 
-    try:
-        sim.apply_1q_gate("H", 5)
-        assert False, "Should raise IndexError"
-    except IndexError:
-        pass
+
+def _make(n: int) -> StatevectorSimulator:
+    sim = StatevectorSimulator()
+    sim.initialize(n)
+    return sim
+
+
+def test_reference_random_circuits():
+    print("Testing random all-to-all circuits amplitude by amplitude ...")
+    _checks.check_random_circuits(_make, trials=80)
+    print("  PASS")
+
+
+def test_bit_order():
+    print("Testing qubit/bit ordering (statevector and sample) ...")
+    _checks.check_bit_order(_make)
+    print("  PASS")
+
+
+def test_measure_collapse():
+    print("Testing measure() collapse against the reference ...")
+    _checks.check_measure_collapse(_make)
+    _checks.check_measure_statistics(_make)
+    print("  PASS")
+
+
+def _random_universal(sim, n):
+    if sim is not None:
+        from circuits import random_universal
+        random_universal(sim, n, np.random.default_rng(1000 + n), depth_factor=1)
+    return n
+
+
+def test_spec_coverage_up_to_20():
+    print("Testing GHZ, QFT and random universal circuits up to n = 20 vs exact references ...")
+    _checks.check_ghz_qft_up_to_20(_make)
+    _checks.check_assigned_up_to_20(_make, _random_universal)
+    print("  PASS")
+
+
+def test_sampling_distribution():
+    print("Testing sample() distribution against exact probabilities ...")
+    _checks.check_bell_counts(_make)
+    _checks.check_sampling_distribution(_make)
     print("  PASS")
 
 
@@ -172,4 +207,9 @@ if __name__ == "__main__":
     test_expectation()
     test_measurement_and_sample()
     test_error_handling()
+    test_reference_random_circuits()
+    test_bit_order()
+    test_measure_collapse()
+    test_sampling_distribution()
+    test_spec_coverage_up_to_20()
     print(f"\nAll Statevector tests passed in {time.time() - t0:.2f}s.")

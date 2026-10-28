@@ -3,7 +3,9 @@
 #
 # The C++ kernel (src/statevector/statevector.cpp, built by `make` into
 # src/statevector/libstatevector.so) maintains an exact 2^n complex128 statevector
-# parallelized with OpenMP. This file is a ctypes wrapper: argument validation,
+# parallelized with OpenMP. An optional CUDA kernel with the same C API
+# (src/statevector/gpu/statevector_gpu.cu, `make gpu`) is used when the
+# environment variable QSIM_SV_GPU=1 is set. This file is a ctypes wrapper: argument validation,
 # gate dispatch (including general U and CU unitaries), and conversions.
 
 from __future__ import annotations
@@ -19,29 +21,34 @@ import numpy as np
 
 sys.path.insert(0, str(Path(__file__).parent.parent / 'src' / 'statevector'))
 
-from simulator import QuantumSimulator, UnsupportedOperationError  # noqa: E402
+from simulator import QuantumSimulator, UnsupportedOperationError  # noqa: E402,F401
 
 import os
 _DIR = Path(__file__).resolve().parent.parent / "src" / "statevector"
 if sys.platform == "win32":
+    # Windows development only: the MinGW runtime directory can be given via
+    # QSIM_DLL_DIR (no hardcoded local paths). Ignored on Linux/macOS.
     if hasattr(os, "add_dll_directory"):
-        for p in (_DIR, Path(r"C:\msys64\ucrt64\bin")):
-            if p.exists():
+        for p in (_DIR, os.environ.get("QSIM_DLL_DIR")):
+            if p and Path(p).exists():
                 try:
                     os.add_dll_directory(str(p))
                 except Exception:
                     pass
     _LIB_PATH = _DIR / "libstatevector.dll" if (_DIR / "libstatevector.dll").exists() else _DIR / "libstatevector.so"
 else:
-    _LIB_PATH = _DIR / "libstatevector.so" if (_DIR / "libstatevector.so").exists() else _DIR / "libstatevector.dll"
+    _LIB_PATH = _DIR / "libstatevector.so"
+
+# Optional GPU kernel (src/statevector/gpu/, built with `make gpu`): same C API.
+USE_GPU = os.environ.get("QSIM_SV_GPU") == "1"
+if USE_GPU:
+    _LIB_PATH = _DIR / "libstatevector_gpu.so"
 
 
 def _load_lib() -> ctypes.CDLL:
     if not _LIB_PATH.exists():
-        raise ImportError(
-            f"Statevector kernel not built: {_LIB_PATH} is missing. "
-            "Run `make` in the submission root first."
-        )
+        hint = "Run `make gpu`" if USE_GPU else "Run `make` in the submission root first."
+        raise ImportError(f"Statevector kernel not built: {_LIB_PATH} is missing. {hint}")
     lib = ctypes.CDLL(str(_LIB_PATH))
     vp, ci, cll = ctypes.c_void_p, ctypes.c_int, ctypes.c_longlong
     dp = ctypes.POINTER(ctypes.c_double)
@@ -67,6 +74,9 @@ def _load_lib() -> ctypes.CDLL:
     lib.sv_expectation.restype = ci
     lib.sv_statevector.argtypes = [vp, dp]
     lib.sv_statevector.restype = ci
+    if hasattr(lib, "sv_ok"):  # GPU library: creation can fail (no device / OOM)
+        lib.sv_ok.argtypes = [vp]
+        lib.sv_ok.restype = ci
     return lib
 
 
@@ -145,7 +155,7 @@ class StatevectorSimulator(QuantumSimulator):
     def _check_qubit(self, q: int) -> None:
         self._require_init()
         if not isinstance(q, int) or q < 0 or q >= self._n:
-            raise IndexError(f"Qubit index {q} out of range for n={self._n}")
+            raise ValueError(f"Qubit index {q!r} out of range for n={self._n}")
 
     # ------------------------------------------------------------------
     # Common interface
@@ -159,6 +169,11 @@ class StatevectorSimulator(QuantumSimulator):
             lib.sv_destroy(self._h)
         self._h = lib.sv_create(n, random.getrandbits(64))
         self._n = n
+        if hasattr(lib, "sv_ok") and not lib.sv_ok(self._h):
+            err = lib.sv_last_error(self._h).decode("utf-8", "replace")
+            lib.sv_destroy(self._h)
+            self._h = None
+            raise RuntimeError(f"GPU statevector could not be created: {err}")
 
     def apply_1q_gate(self, gate: str, qubit: int, **params) -> None:
         self._check_qubit(qubit)
@@ -167,7 +182,7 @@ class StatevectorSimulator(QuantumSimulator):
         elif gate == "U":
             m = _u3(params)
         else:
-            raise UnsupportedOperationError(f"Unsupported 1Q gate: {gate!r}")
+            raise ValueError(f"Unknown single-qubit gate {gate!r}")
         self._check(_get_lib().sv_apply1(self._h, qubit, m))
 
     def apply_2q_gate(self, gate: str, ctrl: int, tgt: int, **params) -> None:
@@ -187,7 +202,7 @@ class StatevectorSimulator(QuantumSimulator):
             m = _u3(params)
             self._check(lib.sv_apply_ctrl(self._h, ctrl, tgt, m))
         else:
-            raise UnsupportedOperationError(f"Unsupported 2Q gate: {gate!r}")
+            raise ValueError(f"Unknown two-qubit gate {gate!r}")
 
     def measure(self, qubit: int) -> int:
         self._check_qubit(qubit)
@@ -232,3 +247,7 @@ class StatevectorSimulator(QuantumSimulator):
         self._check(_get_lib().sv_statevector(self._h, buf))
         arr = np.ctypeslib.as_array(buf).reshape((dim, 2))
         return arr[:, 0] + 1j * arr[:, 1]
+
+    def seed(self, seed: int) -> None:
+        self._require_init()
+        _get_lib().sv_seed(self._h, seed)

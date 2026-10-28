@@ -25,6 +25,7 @@ from backends.mps import MPSSimulator  # noqa: E402
 from circuits import (bv_circuit, bv_expected_outcome, ghz, ghz_statevector,  # noqa: E402
                       qaoa_1d, qft, qft_statevector)
 from reference import RefSim  # noqa: E402
+import _checks  # noqa: E402
 from simulator import UnsupportedOperationError  # noqa: E402
 
 TOL = 1e-7
@@ -117,12 +118,87 @@ def test_measurement_and_sample():
     sim.apply_1q_gate("H", 0)
     sim.apply_2q_gate("CNOT", 0, 1)
 
-    counts = sim.sample(100)
-    assert set(counts.keys()).issubset({"00", "11"}), f"Invalid counts: {counts}"
+    # Both outcomes must appear (a cloned RNG once made every shot identical).
+    counts = sim.sample(1000)
+    assert set(counts.keys()) == {"00", "11"}, f"Invalid counts: {counts}"
+    assert 400 < counts["00"] < 600, f"Unbalanced Bell counts: {counts}"
 
     b0 = sim.measure(0)
     b1 = sim.measure(1)
     assert b0 == b1, f"Collapsed state violated correlation: {b0} vs {b1}"
+    print("  PASS")
+
+
+def _make(n: int) -> MPSSimulator:
+    sim = MPSSimulator()
+    sim.initialize(n)
+    return sim
+
+
+def test_reference_random_circuits():
+    print("Testing random circuits incl. long-range gates (SWAP routing) ...")
+    _checks.check_random_circuits(_make, trials=80, nearest=False)
+    _checks.check_random_circuits(_make, trials=40, nearest=True)
+    print("  PASS")
+
+
+def test_bit_order_and_errors():
+    print("Testing bit ordering and ValueError contract ...")
+    _checks.check_bit_order(_make)
+    _checks.check_errors(_make)
+    print("  PASS")
+
+
+def test_measure_and_sampling_vs_reference():
+    print("Testing measure() collapse and sample() distribution vs reference ...")
+    _checks.check_measure_collapse(_make)
+    _checks.check_measure_statistics(_make)
+    _checks.check_bell_counts(_make)
+    _checks.check_sampling_distribution(_make, trials=12, shots=10000)
+    print("  PASS")
+
+
+def _qaoa(p):
+    def build(sim, n):
+        if sim is not None:
+            r = np.random.default_rng(500 + n + p)
+            qaoa_1d(sim, n, p, list(r.uniform(0, math.pi, p)), list(r.uniform(0, math.pi / 2, p)))
+        return n
+    return build
+
+
+def test_spec_coverage_up_to_20():
+    print("Testing GHZ, QFT and 1D QAOA (p = 2, 5) up to n = 20 vs exact references ...")
+    _checks.check_ghz_qft_up_to_20(_make)
+    _checks.check_assigned_up_to_20(_make, _qaoa(2))
+    _checks.check_assigned_up_to_20(_make, _qaoa(5))
+    print("  PASS")
+
+
+def test_canonical_form_and_truncation():
+    print("Testing exact QAOA (no truncation) and truncation bookkeeping ...")
+    # QAOA p layers on a chain needs bond dimension <= 2^p: exact at chi_max = 64.
+    sim = MPSSimulator()
+    sim.initialize(30)
+    qaoa_1d(sim, 30, 5, [0.3, 0.7, 1.1, 0.2, 0.9], [0.4, 0.1, 0.8, 0.6, 0.3])
+    assert sim.discarded_weight == 0.0 and sim.max_bond_dim <= 32, (sim.discarded_weight, sim.max_bond_dim)
+    # Entangling circuit with a tiny chi_max: the discarded weight must track
+    # the true infidelity and the state must stay normalised.
+    import warnings
+    from circuits import random_universal
+    n = 10
+    sim, ref = MPSSimulator(chi_max=8), RefSim(n)
+    sim.initialize(n)
+    with warnings.catch_warnings(record=True) as w:
+        warnings.simplefilter("always")
+        random_universal(sim, n, np.random.default_rng(5), depth_factor=1)
+    random_universal(ref, n, np.random.default_rng(5), depth_factor=1)
+    assert any(issubclass(x.category, RuntimeWarning) for x in w), "truncation must warn"
+    a = sim.statevector
+    norm = float(np.vdot(a, a).real)
+    fid = abs(np.vdot(a, ref.psi.reshape(-1))) ** 2
+    assert abs(norm - 1) < 1e-9, f"state not normalised after truncation: {norm}"
+    assert abs(sim.fidelity_estimate - fid) < 0.05, (fid, sim.fidelity_estimate)
     print("  PASS")
 
 
@@ -133,4 +209,9 @@ if __name__ == "__main__":
     test_qaoa_1d()
     test_expectation()
     test_measurement_and_sample()
+    test_reference_random_circuits()
+    test_bit_order_and_errors()
+    test_measure_and_sampling_vs_reference()
+    test_canonical_form_and_truncation()
+    test_spec_coverage_up_to_20()
     print(f"\nAll MPS tests passed in {time.time() - t0:.2f}s.")
