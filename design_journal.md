@@ -45,7 +45,7 @@ Maintained across the Part 1 development period (Sep 17 – Oct 28, 2026).
 
 ## Week of Oct 26, 2026
 
-### Arnesh — Statevector Simulator
+### Arnesh — Statevector Simulator (Member A)
 
 - **C++ Engine Implementation (`src/statevector/statevector.cpp`):**
   - Built the standalone C++ kernel with OpenMP multi-threading across 16 threads.
@@ -58,7 +58,7 @@ Maintained across the Part 1 development period (Sep 17 – Oct 28, 2026).
   - Authored `tests/test_statevector.py` covering GHZ fidelity, QFT fidelity, random universal circuits against `RefSim`, Pauli observables, and projective measurement statistics.
 - **Harness Result:** 15/15 tests passing with 1.000000 fidelity up to $n = 20$.
 
-### Shashank — Stabilizer / Tableau Simulator
+### Shashank — Stabilizer / Tableau Simulator (Member B)
 
 - **Portability & Edge Cases:**
   - Encountered compilation error on strict C++17 flags where `M_PI` was not exposed in standard `<cmath>`. Defined standard portable fallback macro `#ifndef M_PI #define M_PI ... #endif`.
@@ -66,7 +66,7 @@ Maintained across the Part 1 development period (Sep 17 – Oct 28, 2026).
   - Verified that unsupported gate calls (e.g. non-Clifford rotations) immediately throw `UnsupportedOperationError` without touching state.
   - Re-verified all 13 unit tests in `tests/test_stabilizer.py` against reference simulator.
 
-### Arnesh — Matrix Product State (MPS) Simulator
+### Arnesh — Matrix Product State (MPS) Simulator (Member C)
 
 - **C++ Engine Implementation (`src/mps/mps.cpp`):**
   - Implemented rank-3 tensor representation $A^{[k]}(s_k)$ with bond dimensions $\chi_{k-1} \times \chi_k$.
@@ -82,7 +82,7 @@ Maintained across the Part 1 development period (Sep 17 – Oct 28, 2026).
   - Created `tests/test_mps.py` verifying GHZ, QFT, 1D QAOA MaxCut against `RefSim`, and projective measurements.
 - **Harness Result:** 15/15 tests passing with 1.000000 fidelity up to $n = 20$.
 
-### Shashank — Decision Diagram Simulator
+### Shashank — Decision Diagram Simulator (Member D)
 
 - **Verification & Tuning:**
   - Profiled memory usage on Bernstein–Vazirani (BV) circuits. Confirmed live node counts strictly follow $n + 1$ (e.g., exactly 31 live nodes for $n=30$), validating that structural symmetry is fully exploited.

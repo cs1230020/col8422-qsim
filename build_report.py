@@ -141,7 +141,7 @@ def build_pdf(filename="report.pdf"):
     # =========================================================================
     elements.append(Paragraph("Building a Multi-Backend Quantum Circuit Simulator", title_style))
     elements.append(Paragraph("Part 1 Final Report: High-Performance Classical Simulation Representations", subtitle_style))
-    elements.append(Paragraph("COL8422 Quantum Computing Systems | Deadline: October 28, 2026", meta_style))
+    elements.append(Paragraph("Authors: Arnesh (Member A & C) and Shashank (Member B & D) | COL8422 Quantum Computing Systems | Oct 28, 2026", meta_style))
     elements.append(HRFlowable(width="100%", thickness=1, color=colors.HexColor("#1e3a8a"), spaceAfter=8))
 
     abstract_text = (
@@ -182,10 +182,10 @@ def build_pdf(filename="report.pdf"):
     # Table 1: System Overview
     table1_data = [
         [Paragraph("Backend", table_header), Paragraph("Member / Role", table_header), Paragraph("Underlying C++ Kernel", table_header), Paragraph("Target Circuit Class", table_header), Paragraph("Core Asymptotic Cost", table_header)],
-        [Paragraph("<b>Statevector</b>", table_cell), Paragraph("Member A", table_cell), Paragraph("OpenMP flat 2^n complex array", table_cell), Paragraph("Haar-random universal circuits", table_cell), Paragraph("Time: O(n^2 2^n), Mem: 16 * 2^n B", table_cell)],
-        [Paragraph("<b>Stabilizer</b>", table_cell), Paragraph("Member B (Shashank)", table_cell), Paragraph("Bit-packed AG tableau + terms", table_cell), Paragraph("Random Clifford + k T-gates", table_cell), Paragraph("Time: O(n^2/64 + k 2^k), Mem: O(2^k n)", table_cell)],
-        [Paragraph("<b>MPS</b>", table_cell), Paragraph("Member C", table_cell), Paragraph("Rank-3 tensor train + Jacobi SVD", table_cell), Paragraph("Shallow 1D QAOA MaxCut (p <= 5)", table_cell), Paragraph("Time: O(n p chi^3), Mem: O(n chi^2)", table_cell)],
-        [Paragraph("<b>Decision Diagram</b>", table_cell), Paragraph("Member D (Shashank)", table_cell), Paragraph("Hash-consed QMDD with GC", table_cell), Paragraph("Bernstein–Vazirani (BV) oracle", table_cell), Paragraph("Time: O(n), Mem: O(n) live nodes", table_cell)],
+        [Paragraph("<b>Statevector</b>", table_cell), Paragraph("Arnesh (Member A)", table_cell), Paragraph("OpenMP flat 2^n complex array", table_cell), Paragraph("Haar-random universal circuits", table_cell), Paragraph("Time: O(n^2 2^n), Mem: 16 * 2^n B", table_cell)],
+        [Paragraph("<b>Stabilizer</b>", table_cell), Paragraph("Shashank (Member B)", table_cell), Paragraph("Bit-packed AG tableau + terms", table_cell), Paragraph("Random Clifford + k T-gates", table_cell), Paragraph("Time: O(n^2/64 + k 2^k), Mem: O(2^k n)", table_cell)],
+        [Paragraph("<b>MPS</b>", table_cell), Paragraph("Arnesh (Member C)", table_cell), Paragraph("Rank-3 tensor train + Jacobi SVD", table_cell), Paragraph("Shallow 1D QAOA MaxCut (p <= 5)", table_cell), Paragraph("Time: O(n p chi^3), Mem: O(n chi^2)", table_cell)],
+        [Paragraph("<b>Decision Diagram</b>", table_cell), Paragraph("Shashank (Member D)", table_cell), Paragraph("Hash-consed QMDD with GC", table_cell), Paragraph("Bernstein–Vazirani (BV) oracle", table_cell), Paragraph("Time: O(n), Mem: O(n) live nodes", table_cell)],
     ]
     t1 = Table(table1_data, colWidths=[1.1*inch, 1.3*inch, 1.8*inch, 1.6*inch, 1.2*inch])
     t1.setStyle(TableStyle([
@@ -202,7 +202,7 @@ def build_pdf(filename="report.pdf"):
     # =========================================================================
     # PAGE 2: STATEVECTOR SIMULATOR (MEMBER A) & STABILIZER (MEMBER B)
     # =========================================================================
-    elements.append(Paragraph("2. Backend 1: Statevector Simulator (Member A)", h1_style))
+    elements.append(Paragraph("2. Backend 1: Statevector Simulator (Member A: Arnesh)", h1_style))
     elements.append(Paragraph(
         "<b>2.1 Mathematical Model & Qubit Ordering:</b> "
         "The statevector backend represents an n-qubit pure state as a contiguous vector of 2^n double-precision complex amplitudes (c64). "
@@ -236,7 +236,7 @@ def build_pdf(filename="report.pdf"):
     ))
     elements.append(Spacer(1, 4))
 
-    elements.append(Paragraph("3. Backend 2: Stabilizer / Tableau Simulator (Member B)", h1_style))
+    elements.append(Paragraph("3. Backend 2: Stabilizer / Tableau Simulator (Member B: Shashank)", h1_style))
     elements.append(Paragraph(
         "<b>3.1 Aaronson–Gottesman Tableau Formulation:</b> "
         "The stabilizer simulator models the state via the Heisenberg representation (Gottesman 1998, Aaronson & Gottesman 2004). "
@@ -267,7 +267,7 @@ def build_pdf(filename="report.pdf"):
     # =========================================================================
     # PAGE 3: MPS SIMULATOR (MEMBER C) & DECISION DIAGRAM (MEMBER D)
     # =========================================================================
-    elements.append(Paragraph("4. Backend 3: Matrix Product State (MPS) Simulator (Member C)", h1_style))
+    elements.append(Paragraph("4. Backend 3: Matrix Product State (MPS) Simulator (Member C: Arnesh)", h1_style))
     elements.append(Paragraph(
         "<b>4.1 Tensor Network Structure & Vidal Canonical Form:</b> "
         "The MPS simulator decomposes the global statevector into an open one-dimensional tensor train (Vidal 2003, Orús 2014): "
@@ -297,7 +297,7 @@ def build_pdf(filename="report.pdf"):
     ))
     elements.append(Spacer(1, 4))
 
-    elements.append(Paragraph("5. Backend 4: Decision Diagram (QMDD) Simulator (Member D)", h1_style))
+    elements.append(Paragraph("5. Backend 4: Decision Diagram (QMDD) Simulator (Member D: Shashank)", h1_style))
     elements.append(Paragraph(
         "<b>5.1 Vector QMDD Representation:</b> "
         "The Decision Diagram engine stores quantum states as a Directed Acyclic Graph (DAG) with hash-consed vertices and weighted edges (Viamontes 2003, Niemann 2016). "
@@ -451,13 +451,13 @@ def build_pdf(filename="report.pdf"):
     elements.append(Paragraph(
         "<b>8.1 Where Each Simulator Loses to Qiskit Aer (and Why):</b> "
         "A critical requirement for oral defense (§9.2) is explaining where each backend fails and why:"
-        "<br/>• <b>Member A (Statevector):</b> Loses to Qiskit Aer on very large n due to memory limits (48 GB ceiling at n=31). "
+        "<br/>• <b>Member A (Arnesh — Statevector):</b> Loses to Qiskit Aer on very large n due to memory limits (48 GB ceiling at n=31). "
         "Qiskit Aer includes hand-tuned AVX-512 assembly kernels with dynamic gate fusion, allowing it to extract higher cache bandwidth near memory limits."
-        "<br/>• <b>Member B (Stabilizer):</b> Loses when circuit non-Clifford volume exceeds k > 30 T-gates. "
+        "<br/>• <b>Member B (Shashank — Stabilizer):</b> Loses when circuit non-Clifford volume exceeds k > 30 T-gates. "
         "As k grows, destabilizer superposition terms expand as 2^k. Once 2^k exceeds the dense dimension 2^n, updating tableau terms is asymptotically slower than dense statevector matrix-vector products."
-        "<br/>• <b>Member C (MPS):</b> Loses on circuits with long-range volume-law entanglement (e.g. 2D cluster states, all-to-all QAOA, or Haar-random universal circuits). "
+        "<br/>• <b>Member C (Arnesh — MPS):</b> Loses on circuits with long-range volume-law entanglement (e.g. 2D cluster states, all-to-all QAOA, or Haar-random universal circuits). "
         "Under volume-law scaling, entanglement entropy scales as S ~ n/2, demanding an exponential bond dimension chi ~ 2^(n/2). SVD truncation O(chi^3) = O(2^1.5n) then performs substantially worse than statevector O(2^n)."
-        "<br/>• <b>Member D (Decision Diagram):</b> Loses on Haar-random universal circuits. When amplitudes lack repeating symmetries or phase regularities, hash-consing yields zero node sharing, "
+        "<br/>• <b>Member D (Shashank — Decision Diagram):</b> Loses on Haar-random universal circuits. When amplitudes lack repeating symmetries or phase regularities, hash-consing yields zero node sharing, "
         "forcing the QMDD to allocate the complete binary tree of 2^n - 1 nodes. Pointer indirection and hash lookups then suffer heavy overhead compared to flat contiguous vectors.",
         body_style
     ))

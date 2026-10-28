@@ -19,7 +19,7 @@
 
 ---
 
-## Backend A: Statevector Simulator (Owner: Member A)
+## Backend A: Statevector Simulator (Owner: Arnesh)
 
 ### Assigned Circuit Class
 - **Random universal circuits:** Haar-random $U_3$ single-qubit gates followed by a 1D CNOT ladder at each layer, total depth $D = 10n$.
@@ -74,7 +74,7 @@
 
 ---
 
-## Backend C: Matrix Product State (MPS) Simulator (Owner: Member C)
+## Backend C: Matrix Product State (MPS) Simulator (Owner: Arnesh)
 
 ### Assigned Circuit Class
 - **Shallow QAOA on a 1D path graph:** MaxCut Hamiltonian on a 1D chain, layers $p \in \{1, 2, 3, 4, 5\}$.
