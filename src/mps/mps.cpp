@@ -25,7 +25,6 @@
 namespace {
 
 using cplx = std::complex<double>;
-constexpr double kTol = 1e-12;
 
 // Dynamic complex matrix helper
 struct Matrix {
