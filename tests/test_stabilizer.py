@@ -311,6 +311,44 @@ def test_near_clifford_benchmark_circuit():
             check_expectations(sim, ref, n, random.Random(n), f"near_clifford n={n} k={k}")
 
 
+def test_spec_coverage_up_to_20():
+    """GHZ, QFT and near-Clifford (assigned class) for n = 4..20. The stabilizer
+    has no amplitudes, so GHZ and near-Clifford are checked by exact outcome
+    probabilities (forced measurement) and Pauli expectations against the
+    exact reference; QFT must raise UnsupportedOperationError."""
+    from circuits import qft
+    for n in (4, 8, 12, 16, 20):
+        sim, ref = both(n)
+        ghz(sim, n)
+        ghz(ref, n)
+        counts = sim.sample(2000)
+        assert set(counts) == {"0" * n, "1" * n}, n
+        for p in ("Z" * n, "X" * n, "ZZ" + "I" * (n - 2)):
+            assert abs(sim.expectation(p) - ref.expectation(p)) < TOL, (n, p)
+        sim = StabilizerSimulator()
+        sim.initialize(n)
+        try:
+            qft(sim, n)
+        except UnsupportedOperationError:
+            pass
+        else:
+            raise AssertionError(f"QFT n={n} should raise UnsupportedOperationError")
+        k = max(1, n // 4)
+        sim, ref = both(n)
+        near_clifford(sim, n, np.random.default_rng(300 + n), k)
+        near_clifford(ref, n, np.random.default_rng(300 + n), k)
+        probs = ref.probs()
+        for bits in list(sim.sample(200))[:8]:
+            s2 = StabilizerSimulator()
+            s2.initialize(n)
+            near_clifford(s2, n, np.random.default_rng(300 + n), k)
+            p = 1.0
+            for q, ch in enumerate(bits):
+                p *= s2.project(q, int(ch))
+            assert abs(p - probs[int(bits, 2)]) < 1e-9, (n, bits, p, probs[int(bits, 2)])
+        check_expectations(sim, ref, n, random.Random(n), f"near_clifford n={n}")
+
+
 def test_scaling_smoke():
     """Large Clifford circuit and k = 12 T gates run quickly."""
     sim = StabilizerSimulator()

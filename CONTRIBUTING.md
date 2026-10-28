@@ -6,12 +6,23 @@ four backends are still required. Each person owns two backends end to end
 
 | Backend | Spec role | Owner | Python | C++ | Circuit class to win on |
 |---|---|---|---|---|---|
-| Statevector (CPU → GPU) | A | _Partner_ | `backends/statevector.py` | `src/statevector/` | Random universal |
+| Statevector (CPU → GPU) | A | Arnesh | `backends/statevector.py` | `src/statevector/` | Random universal |
 | Stabilizer / tableau | B | Shashank | `backends/stabilizer.py` | `src/stabilizer/` | Random Clifford + near-Clifford |
-| MPS / tensor network | C | _Partner_ | `backends/mps.py` | `src/mps/` | Shallow QAOA 1D |
+| MPS / tensor network | C | Arnesh | `backends/mps.py` | `src/mps/` | Shallow QAOA 1D |
 | Decision diagram | D | Shashank | `backends/dd.py` | `src/dd/` | BV oracle |
 
-Shared work: integration layer, `Makefile`, benchmarks on JupyterHub, report.
+Shared work: integration layer (`integration.py`), `Makefile`, `run.sh`,
+benchmarks (`scripts/`), report.
+
+## How to run
+
+```bash
+./run.sh          # make + harness for all 4 backends + all unit tests
+./run.sh bench    # + scaling benchmarks vs Qiskit Aer, correctness table, plots, report.pdf
+./run.sh gpu      # optional: build and test the CUDA statevector (QSIM_SV_GPU=1)
+python integration.py --demo          # same circuits on all backends, exact agreement
+python integration.py --circuit bv --n 100 --backend auto
+```
 
 ## Do not touch
 
@@ -61,11 +72,16 @@ python harness.py --backend <your backend>
 ```
 backends/       Python wrappers (one class each, names fixed)
 src/<backend>/  C++ kernels -> src/<backend>/lib<backend>.so via `make`
-tests/          our own unit tests (GHZ, QFT, assigned class up to n = 20)
-results/        benchmark CSVs from the evaluation machine
-docs/           complexity argument (commit BEFORE benchmarking)
+src/statevector/gpu/  optional CUDA kernel (`make gpu`, QSIM_SV_GPU=1)
+integration.py  integration layer: record/replay circuits, backend recommendation,
+                clean UnsupportedOperationError reporting, harness on all backends
+scripts/        benchmarks vs Qiskit Aer, correctness table, plots, report builder
+tests/          unit tests for every backend + integration (exact NumPy reference)
+results/        benchmark CSVs, correctness table, plots, ENVIRONMENT.txt
+docs/           complexity argument (written before benchmarking)
 design_journal.md  weekly log, both members
 report.pdf      final report, ≤ 8 pages
+run.sh          one command to build, verify and benchmark
 ```
 
 At submission, the repo root is the submission folder: copy it out as

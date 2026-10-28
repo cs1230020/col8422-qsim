@@ -1,0 +1,121 @@
+backend,circuit,n,qubits,status,metric,seconds,note
+statevector,ghz,4,4,PASS,F=1.000000,0.003,
+statevector,ghz,8,8,PASS,F=1.000000,0.000,
+statevector,ghz,12,12,PASS,F=1.000000,0.000,
+statevector,ghz,16,16,PASS,F=1.000000,0.001,
+statevector,ghz,20,20,PASS,F=1.000000,0.019,
+statevector,qft,4,4,PASS,F=1.000000,0.000,
+statevector,qft,8,8,PASS,F=1.000000,0.000,
+statevector,qft,12,12,PASS,F=1.000000,0.001,
+statevector,qft,16,16,PASS,F=1.000000,0.008,
+statevector,qft,20,20,PASS,F=1.000000,0.173,
+statevector,bv,4,5,PASS,F=1.000000,0.000,
+statevector,bv,8,9,PASS,F=1.000000,0.000,
+statevector,bv,12,13,PASS,F=1.000000,0.001,
+statevector,bv,16,17,PASS,F=1.000000,0.010,
+statevector,bv,20,21,PASS,F=1.000000,0.147,
+statevector,qaoa_1d,4,4,PASS,F=1.000000,0.000,
+statevector,qaoa_1d,8,8,PASS,F=1.000000,0.000,
+statevector,qaoa_1d,12,12,PASS,F=1.000000,0.001,
+statevector,qaoa_1d,16,16,PASS,F=1.000000,0.014,
+statevector,qaoa_1d,20,20,PASS,F=1.000000,0.214,
+statevector,near_clifford,4,4,PASS,F=1.000000,0.025,
+statevector,near_clifford,8,8,PASS,F=1.000000,0.002,
+statevector,near_clifford,12,12,PASS,F=1.000000,0.007,
+statevector,near_clifford,16,16,PASS,F=1.000000,0.108,
+statevector,near_clifford,20,20,PASS,F=1.000000,2.409,
+statevector,random_universal,4,4,PASS,F=1.000000,0.002,
+statevector,random_universal,8,8,PASS,F=1.000000,0.007,
+statevector,random_universal,12,12,PASS,F=1.000000,0.017,
+statevector,random_universal,16,16,PASS,F=1.000000,0.159,
+statevector,random_universal,20,20,PASS,F=1.000000,3.966,
+stabilizer,ghz,4,4,PASS,XEB=1.000; max|dp(x)|=1.1e-16; max|dP|=2.2e-16,0.002,
+stabilizer,ghz,8,8,PASS,XEB=1.000; max|dp(x)|=1.1e-16; max|dP|=0.0e+00,0.000,
+stabilizer,ghz,12,12,PASS,XEB=1.000; max|dp(x)|=1.1e-16; max|dP|=2.2e-16,0.000,
+stabilizer,ghz,16,16,PASS,XEB=1.000; max|dp(x)|=1.1e-16; max|dP|=0.0e+00,0.000,
+stabilizer,ghz,20,20,PASS,XEB=1.000; max|dp(x)|=1.1e-16; max|dP|=0.0e+00,0.000,
+stabilizer,qft,4,4,unsupported,,0.000,Stabilizer backend supports only Clifford + T
+stabilizer,qft,8,8,skipped,,,previous size took > 60 s
+stabilizer,qft,12,12,skipped,,,previous size took > 60 s
+stabilizer,qft,16,16,skipped,,,previous size took > 60 s
+stabilizer,qft,20,20,skipped,,,previous size took > 60 s
+stabilizer,bv,4,5,PASS,XEB=1.000; max|dp(x)|=7.2e-16; max|dP|=1.4e-15,0.000,
+stabilizer,bv,8,9,PASS,XEB=1.000; max|dp(x)|=1.3e-15; max|dP|=2.1e-33,0.000,
+stabilizer,bv,12,13,PASS,XEB=1.000; max|dp(x)|=2.0e-15; max|dP|=6.5e-51,0.000,
+stabilizer,bv,16,17,PASS,XEB=1.000; max|dp(x)|=2.6e-15; max|dP|=7.7e-51,0.000,
+stabilizer,bv,20,21,PASS,XEB=1.000; max|dp(x)|=3.2e-15; max|dP|=1.4e-116,0.000,
+stabilizer,qaoa_1d,4,4,unsupported,,0.000,Stabilizer backend supports only Clifford + T
+stabilizer,qaoa_1d,8,8,skipped,,,previous size took > 60 s
+stabilizer,qaoa_1d,12,12,skipped,,,previous size took > 60 s
+stabilizer,qaoa_1d,16,16,skipped,,,previous size took > 60 s
+stabilizer,qaoa_1d,20,20,skipped,,,previous size took > 60 s
+stabilizer,near_clifford,4,4,PASS,XEB=1.002; max|dp(x)|=7.2e-16; max|dP|=3.3e-15,0.001,
+stabilizer,near_clifford,8,8,PASS,XEB=1.002; max|dp(x)|=6.9e-17; max|dP|=1.1e-16,0.001,
+stabilizer,near_clifford,12,12,PASS,XEB=1.004; max|dp(x)|=1.0e-17; max|dP|=3.5e-17,0.002,
+stabilizer,near_clifford,16,16,PASS,XEB=1.003; max|dp(x)|=6.3e-19; max|dP|=1.6e-17,0.006,
+stabilizer,near_clifford,20,20,PASS,XEB=1.001; max|dp(x)|=2.0e-19; max|dP|=3.9e-18,0.004,
+stabilizer,random_universal,4,4,unsupported,,0.000,Stabilizer backend supports only Clifford + T
+stabilizer,random_universal,8,8,skipped,,,previous size took > 60 s
+stabilizer,random_universal,12,12,skipped,,,previous size took > 60 s
+stabilizer,random_universal,16,16,skipped,,,previous size took > 60 s
+stabilizer,random_universal,20,20,skipped,,,previous size took > 60 s
+mps,ghz,4,4,PASS,F=1.000000,0.001,"max bond=2, fidelity estimate=1.00e+00"
+mps,ghz,8,8,PASS,F=1.000000,0.000,"max bond=2, fidelity estimate=1.00e+00"
+mps,ghz,12,12,PASS,F=1.000000,0.000,"max bond=2, fidelity estimate=1.00e+00"
+mps,ghz,16,16,PASS,F=1.000000,0.000,"max bond=2, fidelity estimate=1.00e+00"
+mps,ghz,20,20,PASS,F=1.000000,0.000,"max bond=2, fidelity estimate=1.00e+00"
+mps,qft,4,4,PASS,F=1.000000,0.000,"max bond=2, fidelity estimate=1.00e+00"
+mps,qft,8,8,PASS,F=1.000000,0.001,"max bond=2, fidelity estimate=1.00e+00"
+mps,qft,12,12,PASS,F=1.000000,0.001,"max bond=2, fidelity estimate=1.00e+00"
+mps,qft,16,16,PASS,F=1.000000,0.002,"max bond=2, fidelity estimate=1.00e+00"
+mps,qft,20,20,PASS,F=1.000000,0.005,"max bond=2, fidelity estimate=1.00e+00"
+mps,bv,4,5,PASS,F=1.000000,0.000,"max bond=1, fidelity estimate=1.00e+00"
+mps,bv,8,9,PASS,F=1.000000,0.000,"max bond=2, fidelity estimate=1.00e+00"
+mps,bv,12,13,PASS,F=1.000000,0.000,"max bond=1, fidelity estimate=1.00e+00"
+mps,bv,16,17,PASS,F=1.000000,0.000,"max bond=1, fidelity estimate=1.00e+00"
+mps,bv,20,21,PASS,F=1.000000,0.000,"max bond=1, fidelity estimate=1.00e+00"
+mps,qaoa_1d,4,4,PASS,F=1.000000,0.001,"max bond=4, fidelity estimate=1.00e+00"
+mps,qaoa_1d,8,8,PASS,F=1.000000,0.001,"max bond=4, fidelity estimate=1.00e+00"
+mps,qaoa_1d,12,12,PASS,F=1.000000,0.001,"max bond=4, fidelity estimate=1.00e+00"
+mps,qaoa_1d,16,16,PASS,F=1.000000,0.001,"max bond=4, fidelity estimate=1.00e+00"
+mps,qaoa_1d,20,20,PASS,F=1.000000,0.002,"max bond=4, fidelity estimate=1.00e+00"
+mps,near_clifford,4,4,PASS,F=1.000000,0.001,"max bond=4, fidelity estimate=1.00e+00"
+mps,near_clifford,8,8,PASS,F=1.000000,0.001,"max bond=2, fidelity estimate=1.00e+00"
+mps,near_clifford,12,12,PASS,F=1.000000,0.002,"max bond=8, fidelity estimate=1.00e+00"
+mps,near_clifford,16,16,PASS,F=1.000000,0.004,"max bond=6, fidelity estimate=1.00e+00"
+mps,near_clifford,20,20,PASS,F=1.000000,0.006,"max bond=8, fidelity estimate=1.00e+00"
+mps,random_universal,4,4,PASS,F=1.000000,0.002,"max bond=4, fidelity estimate=1.00e+00"
+mps,random_universal,8,8,PASS,F=1.000000,0.059,"max bond=16, fidelity estimate=1.00e+00"
+mps,random_universal,12,12,PASS,F=1.000000,6.358,"max bond=64, fidelity estimate=1.00e+00"
+mps,random_universal,16,16,FAIL,F=0.012424,49.623,"max bond=64, fidelity estimate=1.40e-02"
+mps,random_universal,20,20,FAIL,F=0.000012,121.580,"max bond=64, fidelity estimate=1.04e-05"
+dd,ghz,4,4,PASS,F=1.000000,0.002,
+dd,ghz,8,8,PASS,F=1.000000,0.001,
+dd,ghz,12,12,PASS,F=1.000000,0.000,
+dd,ghz,16,16,PASS,F=1.000000,0.000,
+dd,ghz,20,20,PASS,F=1.000000,0.000,
+dd,qft,4,4,PASS,F=1.000000,0.001,
+dd,qft,8,8,PASS,F=1.000000,0.001,
+dd,qft,12,12,PASS,F=1.000000,0.001,
+dd,qft,16,16,PASS,F=1.000000,0.001,
+dd,qft,20,20,PASS,F=1.000000,0.002,
+dd,bv,4,5,PASS,F=1.000000,0.001,
+dd,bv,8,9,PASS,F=1.000000,0.001,
+dd,bv,12,13,PASS,F=1.000000,0.001,
+dd,bv,16,17,PASS,F=1.000000,0.001,
+dd,bv,20,21,PASS,F=1.000000,0.001,
+dd,qaoa_1d,4,4,PASS,F=1.000000,0.001,
+dd,qaoa_1d,8,8,PASS,F=1.000000,0.005,
+dd,qaoa_1d,12,12,PASS,F=1.000000,0.110,
+dd,qaoa_1d,16,16,PASS,F=1.000000,4.074,
+dd,qaoa_1d,20,20,PASS,F=1.000000,129.158,
+dd,near_clifford,4,4,PASS,F=1.000000,0.002,
+dd,near_clifford,8,8,PASS,F=1.000000,0.003,
+dd,near_clifford,12,12,PASS,F=1.000000,0.006,
+dd,near_clifford,16,16,PASS,F=1.000000,0.013,
+dd,near_clifford,20,20,PASS,F=1.000000,0.015,
+dd,random_universal,4,4,PASS,F=1.000000,0.003,
+dd,random_universal,8,8,PASS,F=1.000000,0.087,
+dd,random_universal,12,12,PASS,F=1.000000,4.259,
+dd,random_universal,16,16,PASS,F=1.000000,138.814,
+dd,random_universal,20,20,skipped,,,previous size took > 60 s

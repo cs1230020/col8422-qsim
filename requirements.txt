@@ -1,5 +1,7 @@
 numpy
+# benchmarks, plots and report (scripts/, ./run.sh bench)
 matplotlib
-# Only needed for benchmark.py's Qiskit Aer baseline curve
+reportlab
+# Qiskit Aer baseline for the scaling comparison
 qiskit
 qiskit-aer

@@ -13,8 +13,12 @@
 CXX       ?= g++
 # -march=native where the compiler supports it (Apple clang on arm64 may not)
 ARCHFLAG := $(shell $(CXX) -march=native -x c++ -E /dev/null >/dev/null 2>&1 && echo -march=native)
-CXXFLAGS  ?= -O3 $(ARCHFLAG) -std=c++17 -fPIC -Wall -Wextra -fopenmp
-LDFLAGS   ?= -shared -fopenmp
+# OpenMP (used by the statevector kernel) only if the compiler supports it:
+# GCC on the evaluation machine does; Apple clang does not by default, and the
+# kernel then simply runs single-threaded (the pragmas are ignored).
+OMPFLAG := $(shell echo 'int main(){return 0;}' | $(CXX) -fopenmp -x c++ - -o /dev/null >/dev/null 2>&1 && echo -fopenmp)
+CXXFLAGS  ?= -O3 $(ARCHFLAG) $(OMPFLAG) -std=c++17 -fPIC -Wall -Wextra
+LDFLAGS   ?= -shared $(OMPFLAG)
 NVCC      ?= nvcc
 NVCCFLAGS ?= -O3 -std=c++17 -Xcompiler -fPIC -arch=sm_86
 
@@ -23,9 +27,14 @@ BACKENDS := statevector stabilizer mps dd
 # Libraries only for backends that actually have C++ sources.
 LIBS := $(strip $(foreach b,$(BACKENDS),$(if $(wildcard src/$(b)/*.cpp src/$(b)/*.cu),src/$(b)/lib$(b).so)))
 
-.PHONY: all clean $(BACKENDS)
+.PHONY: all clean gpu $(BACKENDS)
 
 all: $(LIBS)
+	@if command -v $(NVCC) >/dev/null 2>&1; then \
+	  $(MAKE) --no-print-directory gpu || echo "[statevector-gpu] CUDA build failed; CPU libraries are unaffected"; \
+	else \
+	  echo "[statevector-gpu] nvcc not found, GPU library skipped"; \
+	fi
 	@echo "Built: $(if $(LIBS),$(LIBS),(no backend sources yet))"
 
 # One rule per backend: all .cpp (and .cu, if nvcc exists) in src/<b>/ -> src/<b>/lib<b>.so
@@ -45,6 +54,14 @@ src/$(1)/lib$(1).so: $$(wildcard src/$(1)/*.cpp src/$(1)/*.cu src/$(1)/*.h src/$
 	fi
 endef
 $(foreach b,$(BACKENDS),$(eval $(call BACKEND_RULE,$(b))))
+
+# GPU statevector. A plain `make` builds it when nvcc is on PATH; a missing or
+# failing CUDA toolkit only skips it, so `make` never breaks. Run with QSIM_SV_GPU=1.
+# CUDA 11.5 officially supports GCC <= 11; the evaluation machine has GCC 12.
+GPU_LIB := src/statevector/libstatevector_gpu.so
+gpu: $(GPU_LIB)
+$(GPU_LIB): src/statevector/gpu/statevector_gpu.cu
+	$(NVCC) -O3 -std=c++17 -arch=sm_86 -allow-unsupported-compiler -Xcompiler -fPIC -shared -o $@ $<
 
 clean:
 	rm -f src/*/*.so src/*/*.dll src/*/*.o

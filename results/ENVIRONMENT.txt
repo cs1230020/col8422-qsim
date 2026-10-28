@@ -1,0 +1,7 @@
+machine: vm (Linux-6.18.44-fc-v180-x86_64-with-glibc2.39)
+cpu cores visible: 2
+python: 3.13.16
+qiskit 2.6.1, qiskit-aer 0.18.2
+MemTotal:        8220248 kB
+qiskit series capped at n <= 26 qubits; budget 120 s per point
+date: 2026-10-28 06:00:21 Asia

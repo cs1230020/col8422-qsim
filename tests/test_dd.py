@@ -26,6 +26,7 @@ from backends.dd import DDSimulator  # noqa: E402
 from circuits import (bv_circuit, bv_expected_outcome, ghz, qaoa_1d, qft,  # noqa: E402
                       random_universal)
 from reference import RefSim  # noqa: E402
+import _checks  # noqa: E402
 
 TOL = 1e-9
 GATES_1Q = ["H", "X", "Y", "Z", "S", "T"]
@@ -231,6 +232,25 @@ def test_canonical_sharing():
         for q in range(n):  # X on every qubit: still one node per level
             sim.apply_1q_gate("X", q)
         assert sim.num_nodes == n
+
+
+def _make(n):
+    sim = DDSimulator()
+    sim.initialize(n)
+    return sim
+
+
+def _bv(sim, n):
+    if sim is not None:
+        secret = int(np.random.default_rng(900 + n).integers(1, 2 ** n))
+        bv_circuit(sim, n, secret)
+    return n + 1
+
+
+def test_spec_coverage_up_to_20():
+    """GHZ, QFT and Bernstein-Vazirani (assigned class) up to n = 20 vs exact references."""
+    _checks.check_ghz_qft_up_to_20(_make)
+    _checks.check_assigned_up_to_20(_make, _bv)
 
 
 def test_errors():

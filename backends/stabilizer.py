@@ -29,16 +29,18 @@ from simulator import QuantumSimulator, UnsupportedOperationError  # noqa: E402
 import os
 _DIR = Path(__file__).resolve().parent.parent / "src" / "stabilizer"
 if sys.platform == "win32":
+    # Windows development only: the MinGW runtime directory can be given via
+    # QSIM_DLL_DIR (no hardcoded local paths). Ignored on Linux/macOS.
     if hasattr(os, "add_dll_directory"):
-        for p in (_DIR, Path(r"C:\msys64\ucrt64\bin")):
-            if p.exists():
+        for p in (_DIR, os.environ.get("QSIM_DLL_DIR")):
+            if p and Path(p).exists():
                 try:
                     os.add_dll_directory(str(p))
                 except Exception:
                     pass
     _LIB_PATH = _DIR / "libstabilizer.dll" if (_DIR / "libstabilizer.dll").exists() else _DIR / "libstabilizer.so"
 else:
-    _LIB_PATH = _DIR / "libstabilizer.so" if (_DIR / "libstabilizer.so").exists() else _DIR / "libstabilizer.dll"
+    _LIB_PATH = _DIR / "libstabilizer.so"
 
 
 def _load_lib() -> ctypes.CDLL:

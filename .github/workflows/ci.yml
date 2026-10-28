@@ -31,3 +31,6 @@ jobs:
           if [ -f tests/test_${{ matrix.backend }}.py ]; then
             python tests/test_${{ matrix.backend }}.py
           fi
+      - name: Integration layer tests (once)
+        if: matrix.backend == 'dd'
+        run: python tests/test_integration.py

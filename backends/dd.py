@@ -31,16 +31,18 @@ from simulator import QuantumSimulator, UnsupportedOperationError  # noqa: E402,
 import os
 _DIR = Path(__file__).resolve().parent.parent / "src" / "dd"
 if sys.platform == "win32":
+    # Windows development only: the MinGW runtime directory can be given via
+    # QSIM_DLL_DIR (no hardcoded local paths). Ignored on Linux/macOS.
     if hasattr(os, "add_dll_directory"):
-        for p in (_DIR, Path(r"C:\msys64\ucrt64\bin")):
-            if p.exists():
+        for p in (_DIR, os.environ.get("QSIM_DLL_DIR")):
+            if p and Path(p).exists():
                 try:
                     os.add_dll_directory(str(p))
                 except Exception:
                     pass
     _LIB_PATH = _DIR / "libdd.dll" if (_DIR / "libdd.dll").exists() else _DIR / "libdd.so"
 else:
-    _LIB_PATH = _DIR / "libdd.so" if (_DIR / "libdd.so").exists() else _DIR / "libdd.dll"
+    _LIB_PATH = _DIR / "libdd.so"
 _MAX_DENSE_QUBITS = 26
 
 
