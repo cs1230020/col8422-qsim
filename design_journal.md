@@ -215,10 +215,98 @@ per week. Each member's entries describe their own work.
 
 ## Group integration summary
 
-- All four backends compile with a plain `make`, which also builds the GPU
+- All four backends compile with a plain make, which also builds the GPU
   statevector library when nvcc is available.
 - All four backends pass the instructor harness with exit code 0
   (statevector 15/15, stabilizer 10/10 with QFT skipped, MPS 15/15, DD 15/15).
 - Unit tests for every backend and for the integration layer compare against
-  an exact NumPy reference; CI runs `make`, the harness and the tests on
+  an exact NumPy reference; CI runs make, the harness and the tests on
   Ubuntu 22.04 / GCC 12 / Python 3.10.
+
+## Week of Nov 2, 2026 (Part 2: Qubit Allocation & Routing Kickoff)
+
+### Arnesh — Algorithms & Heuristic Design (Member A & C)
+
+- **Literature Study & Problem Formulation:**
+  - Studied Li, Ding & Xie (ASPLOS 2019, *Tackling the Qubit Mapping Problem for NISQ-Era Quantum Devices* — SABRE).
+  - Analyzed the NP-hardness reduction from Siraichi et al. (CGO 2018): qubit allocation decomposes into (1) subgraph isomorphism for the initial placement, and (2) token swapping on the coupling graph $G = (V, E)$. Both subproblems are individually NP-hard, justifying heuristic approaches over exact integer linear programming.
+  - Deconstructed the Core tier reference router (`part2/reference_router.py`). Observed that identity layout with naive shortest-path SWAP insertion produces 37 SWAPs across the benchmark suite (e.g., 13 SWAPs on `qft_n5_line` and 8 SWAPs on `bv_n4`), because it routes sequentially without considering future gate interactions or qubit reuse.
+- **DAG Representation & Lookahead Design:**
+  - Formulated the circuit Directed Acyclic Graph (DAG) in Python. Predecessors are tracked per logical qubit using a `last_op` array, recording forward dependencies `succs` and reverse dependencies `preds`.
+  - Defined the Front Layer $F$: operations whose in-degree in the unresolved DAG is 0.
+  - Crucial algorithmic design decision: 1-qubit gates never require spatial adjacency. Whenever any 1-qubit gate enters $F$, it is immediately executed on `pos[q]` and retired, unlocking subsequent operations without inserting any SWAPs.
+  - Defined the Extended Set $E$: successor 2-qubit gates reachable by breadth-first search from $F$ up to window size $W = 20$.
+  - Formulated the lookahead distance cost function:
+    $$H(s) = \frac{1}{|F|} \sum_{g \in F} D(\pi_s(g.q_1), \pi_s(g.q_2)) + \frac{W_E}{|E|} \sum_{g \in E} D(\pi_s(g.q_1), \pi_s(g.q_2))$$
+    with standard SABRE parameter $W_E = 0.5$.
+
+### Shashank — Layout Dynamics & State Invariants (Member B & D)
+
+- **Bijective Layout Tracking & Output Permutation Inversion:**
+  - Designed the dual coordinate system: `pos[logical] = physical` and `occ[physical] = logical` (with `None` for vacant ancillae).
+  - Analyzed the equivalence verification gate in `routing_common.py`. Because all physical ancilla qubits start in $|0\rangle$ and only undergo SWAP gates, their projected computational state remains $|0\rangle$.
+  - Mapped out the output layout permutation: logical qubit $i$ terminates at physical position $\pi_{\text{final}}[i]$. The auto-grader extracts the logical state by reading amplitudes at basis index $\text{idx}_m = \sum_i b_i 2^{m - 1 - \text{out\_pos}[i]}$.
+  - Proved that fidelity $F = |\langle \psi_{\text{orig}} | \psi_{\text{routed, unpermuted}} \rangle|^2 \ge 0.999$ is preserved under SWAPs.
+- **Decay Factor & Anti-Thrashing Mechanism:**
+  - Addressed the classic SABRE thrashing problem where the router repeatedly swaps between two physical qubits without resolving any gates in $F$.
+  - Implemented per-physical-qubit decay factors $\text{decay}[p] \ge 1.0$.
+  - When candidate SWAP $(u, v)$ is evaluated, the distance cost is scaled:
+    $$\text{Cost}(s) = \max(\text{decay}[u], \text{decay}[v]) \times H(s)$$
+  - Upon committing SWAP $(u, v)$, $\text{decay}[u] \mathrel{+}= \delta$ and $\text{decay}[v] \mathrel{+}= \delta$ (with $\delta = 0.001$). When a gate in $F$ executes, its physical qubits are reset to $\text{decay} = 1.0$.
+- **Reverse-Traversal Initial Mapping:**
+  - Implemented SABRE Layout via forward-backward traversal:
+    1. Seed layout $\pi_0$ (BFS from central node).
+    2. Forward pass $\to \pi_F$.
+    3. Transpose DAG (`succs` and `preds` inverted) and route in reverse starting from $\pi_F \to \pi_B$.
+    4. Repeat for $R = 2$ rounds. The final $\pi_B$ becomes the refined `initial` layout for the recorded forward pass.
+
+---
+
+## Week of Nov 9, 2026 (Integration, Stretch Optimization & Defense Prep)
+
+### Arnesh — Router Integration & Baseline Validation (Member A & C)
+
+- **Implementation of `part2/router.py` (Main Tier):**
+  - Integrated the complete SABRE heuristic into `part2/router.py` adhering strictly to the `Router` contract.
+  - Tested against `route_harness.py`:
+    - All 7 benchmarks passed legality (100% of 2Q gates on coupling edges).
+    - All 7 benchmarks passed equivalence with $F = 1.000000$.
+    - Achieved **21 total SWAPs** (matching Qiskit SABRE on GHZ, BV, QAOA, Random, and Near-Clifford; 11 vs 10 on QFT-line, 7 vs 7 on QFT-heavyhex).
+    - Reduced total SWAP overhead from 37 (reference router) to 21 (a 43.2% reduction).
+- **Dead End & Bug Resolution:**
+  - *Dead End:* In early reverse-traversal passes, we attempted to treat single-qubit gates with non-zero in-degrees in the reverse DAG as requiring routing priority. This bloated the lookahead queue with identity operations and led to sub-optimal initial placements for `qft_n5_line` (14 SWAPs).
+  - *Fix:* Unified the DAG traversal rule: 1-qubit gates are greedily processed regardless of traversal direction, keeping the front layer and extended set focused strictly on constraining 2-qubit interactions.
+
+### Shashank — Improved Router & Ablation Study (Member B & D)
+
+- **Development of `part2/router_improved.py` (Stretch Tier):**
+  - Analyzed where baseline SABRE had headroom: on complex, non-uniform coupling graphs like IBM Heavy-Hex (27 physical qubits, degree variation from 1 to 4), a single static BFS root from the graph centroid is sub-optimal.
+  - Formulated **Multi-Seed Topological Centrality Seeding**:
+    - Evaluated physical routing hubs based on degree centrality and closeness centrality. In heavy-hex, nodes 8 and 19 have degree 4, acting as natural routing stars.
+    - Generated candidate initial layout seeds from top topological hubs and executed multi-trial reverse traversal ($R = 3$ rounds).
+    - Selected the routing path that minimizes inserted SWAPs (breaking ties with ASAP circuit depth).
+  - **Results:**
+    - `qft_n5_line`: reduced from 11 to **10 SWAPs** (matching Qiskit).
+    - `qft_n5_hhex`: reduced from 7 to **6 SWAPs** (**beating Qiskit's 7 SWAPs**).
+    - Total benchmark SWAPs: **19 SWAPs** (beating Baseline SABRE's 21 SWAPs by 9.5%, and beating Qiskit SABRE's 20 SWAPs by 5.0%).
+- **Ablation Study (`ablation_study.py`):**
+  - Implemented the systematic ablation suite:
+    1. Reference Router: 37 SWAPs.
+    2. Forward-Only SABRE (no reverse traversal): 35 SWAPs.
+    3. Baseline SABRE (reverse traversal + lookahead): 21 SWAPs ($-43.2\%$).
+    4. Qiskit SABRE: 20 SWAPs.
+    5. Improved SABRE (multi-seed topological hubs): 19 SWAPs ($-48.6\%$ vs Ref, $-9.5\%$ vs Baseline).
+  - Generated and saved `results/ablation.png`.
+
+### Joint Work — Simulator Stress Testing & Deliverable Synthesis
+
+- **Simulator Stress Study (`stress_study.py`):**
+  - Connected Part 2 directly back to our Part 1 C++ statevector simulator (`Simulator('statevector')`).
+  - Evaluated QFT on linear chains from $n = 4$ to $n = 16$.
+  - Demonstrated that routing expands 2-qubit gate count by up to $2.58\times$ (128 $\to$ 330 at $n=16$) and depth by up to $3.5\times$ (32 $\to$ 112), resulting in a corresponding increase in simulation runtime and proving how routing exercises the simulator far harder than unrouted inputs.
+  - Generated and saved `results/simulator_stress.png`.
+- **Equivalence Note (`docs/equivalence_note.md`):**
+  - Formulated mathematical derivation and programmatic explanation of output layout permutation tracking and inversion.
+  - Documented empirical fidelity evidence ($F = 1.000000$ across all 7 benchmark circuits).
+- **Final Report & Oral Defense Preparation:**
+  - Synthesized Part 2 short report covering problem formulation, SABRE mechanics, ablation results, Qiskit benchmark comparisons, and defense questions.
