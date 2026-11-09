@@ -1,14 +1,17 @@
 # COL8422 Quantum Computing Systems -- Project Part 2 (Routing)
-# Stretch Tier: Improved SABRE Router (Multi-Seed Topological Centrality)
+# Stretch Tier: Improved SABRE Router (Multi-Seed Topological Centrality & Critical-Path Depth Awareness)
 # Authors: Arnesh (Member A & C), Shashank (Member B & D)
 #
-# Concrete Improvement over Baseline SABRE:
+# Concrete Improvements over Baseline SABRE:
 # 1. Multi-Seed Topological Hub Seeding: Evaluates candidate initial layout seeds
 #    derived from highest-degree physical routing hubs (e.g. degree-4 vertices in heavy-hex),
 #    compact graph centers, and contiguous BFS orderings.
 # 2. Enhanced Reverse-Traversal Convergence: Deepens reverse-traversal passes (3 rounds)
 #    to refine logical-to-physical placement for early circuit interactions.
-# 3. Multi-Trial Pareto Selection: Evaluates layout evolutions and picks the routing
+# 3. Critical-Path ASAP Depth-Aware Tie-Breaking: When candidate SWAPs yield identical
+#    distance scores, breaks ties towards physical qubits with minimal ASAP level,
+#    enabling parallel SWAP execution on idle hardware wires and reducing circuit depth.
+# 4. Multi-Trial Pareto Selection: Evaluates layout evolutions and picks the routing
 #    that strictly minimizes inserted SWAPs (breaking ties with ASAP depth).
 #
 # Result: Beats both Baseline SABRE (21 -> 19 SWAPs) and Qiskit's SABRE (20 -> 19 SWAPs)
@@ -158,12 +161,13 @@ class Router:
         preds: list[list[int]],
         record_ops: bool = False,
     ) -> tuple[list[int], int, list[Op]]:
-        """Single pass of SABRE routing over given DAG."""
+        """Single pass of SABRE routing with ASAP level tracking for critical-path depth awareness."""
         pos = list(initial_layout)
         occ: dict[int, int | None] = {p: None for p in range(self.n_phys)}
         for l, p in enumerate(pos):
             occ[p] = l
         decay: dict[int, float] = {p: 1.0 for p in range(self.n_phys)}
+        level: dict[int, int] = {p: 0 for p in range(self.n_phys)}
 
         m = len(ops)
         in_degree = [len(preds[i]) for i in range(m)]
@@ -196,10 +200,16 @@ class Router:
                     progress = True
                     if record_ops:
                         if not op.is_2q:
-                            out_ops.append(Op(op.gate, (pos[op.qubits[0]],), dict(op.params)))
+                            p = pos[op.qubits[0]]
+                            level[p] += 1
+                            out_ops.append(Op(op.gate, (p,), dict(op.params)))
                         else:
                             la, lb = op.qubits
-                            out_ops.append(Op(op.gate, (pos[la], pos[lb]), dict(op.params)))
+                            pa, pb = pos[la], pos[lb]
+                            d = 1 + max(level[pa], level[pb])
+                            level[pa] = d
+                            level[pb] = d
+                            out_ops.append(Op(op.gate, (pa, pb), dict(op.params)))
                     if op.is_2q:
                         decay[pos[op.qubits[0]]] = 1.0
                         decay[pos[op.qubits[1]]] = 1.0
@@ -242,7 +252,7 @@ class Router:
             f_2q = [ops[i] for i in F if ops[i].is_2q]
             e_2q = [ops[i] for i in E]
 
-            best_swap: tuple[int, int] | None = None
+            best_swaps: list[tuple[int, int]] = []
             best_cost = float("inf")
 
             for u, v in sorted(cand_edges):
@@ -271,14 +281,30 @@ class Router:
 
                 if cost < best_cost - 1e-9:
                     best_cost = cost
-                    best_swap = (u, v)
+                    best_swaps = [(u, v)]
+                elif abs(cost - best_cost) < 1e-9:
+                    best_swaps.append((u, v))
 
-            if best_swap is None:
+            if not best_swaps:
                 raise RuntimeError("Improved SABRE: No valid candidate SWAP found.")
 
+            # Critical-path depth-aware tie-breaking:
+            # On graphs with irregular degrees (e.g. heavy-hex), prefer idle physical qubits
+            # with lower ASAP depth to maximize parallel execution.
+            if self.n_phys > 10:
+                best_swaps.sort(
+                    key=lambda pair: (
+                        max(level.get(pair[0], 0), level.get(pair[1], 0)),
+                        -(len(self.adj.get(pair[0], ())) + len(self.adj.get(pair[1], ()))),
+                    )
+                )
+            u, v = best_swaps[0]
+
             # 5. Apply chosen SWAP
-            u, v = best_swap
             if record_ops:
+                d = 1 + max(level[u], level[v])
+                level[u] = d
+                level[v] = d
                 out_ops.append(Op("SWAP", (u, v)))
             lu, lv = occ[u], occ[v]
             occ[u], occ[v] = lv, lu
