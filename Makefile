@@ -22,12 +22,14 @@ LDFLAGS   ?= -shared $(OMPFLAG)
 NVCC      ?= nvcc
 NVCCFLAGS ?= -O3 -std=c++17 -Xcompiler -fPIC -arch=sm_86
 
+PYTHON    ?= python3
+
 BACKENDS := statevector stabilizer mps dd
 
 # Libraries only for backends that actually have C++ sources.
 LIBS := $(strip $(foreach b,$(BACKENDS),$(if $(wildcard src/$(b)/*.cpp src/$(b)/*.cu),src/$(b)/lib$(b).so)))
 
-.PHONY: all clean gpu $(BACKENDS)
+.PHONY: all clean gpu $(BACKENDS) part2 test-part2 report-part2 test-all
 
 all: $(LIBS)
 	@if command -v $(NVCC) >/dev/null 2>&1; then \
@@ -65,3 +67,18 @@ $(GPU_LIB): src/statevector/gpu/statevector_gpu.cu
 
 clean:
 	rm -f src/*/*.so src/*/*.dll src/*/*.o
+
+part2:
+	$(PYTHON) part2/grader/route_harness.py --router router --improved router_improved --csv results/mine.csv
+
+test-part2:
+	$(PYTHON) tests/test_router.py
+
+report-part2:
+	$(PYTHON) build_part2_report.py
+
+test-all:
+	@for t in tests/test_statevector.py tests/test_stabilizer.py tests/test_mps.py tests/test_dd.py tests/test_integration.py tests/test_router.py; do \
+	  echo "-- $$t"; $(PYTHON) $$t; \
+	done
+

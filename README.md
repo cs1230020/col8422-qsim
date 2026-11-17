@@ -1,5 +1,5 @@
-# COL8422 Quantum Computing Systems — Project Part 1
-## Multi-Backend Quantum Circuit Simulator
+# COL8422 Quantum Computing Systems — Course Projects
+## Part 1: Multi-Backend Quantum Circuit Simulator
 
 **Deadline:** Oct 28, 2026 &nbsp;|&nbsp; **Submission:** Course portal &nbsp;|&nbsp; **Teams:** 3–4 students
 
@@ -164,3 +164,68 @@ python benchmark.py --backend <name> --circuit <circuit> --n-max 40 --plot
 ```
 
 For the full specification see `project_spec.pdf` (posted on the course portal).
+
+---
+---
+
+# Part 2: Qubit Routing & SABRE Synthesis
+
+**Deadline:** Nov 17, 2026 &nbsp;|&nbsp; **Submission:** Course portal &nbsp;|&nbsp; **Teams:** 2 students (Arnesh, Shashank)
+
+Part 2 maps arbitrary logical quantum circuits onto constrained physical coupling topologies (Linear chains, 2D grids, and IBM 27-qubit Heavy-Hex) using heuristic token-swapping and SABRE layout synthesis.
+
+---
+
+## Deliverables & Architecture
+
+| File | Status | Description |
+|------|--------|-------------|
+| `part2/routing_common.py` | **Provided (do not modify)** | Data classes (`Op`, `RoutingResult`), coupling graph generators, legality and fidelity checkers |
+| `part2/reference_router.py` | **Provided** | Reference shortest-path router baseline (37 SWAPs) |
+| `part2/grader/route_harness.py` | **Instructor Harness** | Automated verification harness for legality and fidelity |
+| `part2/router.py` | **Our Implementation (Main Tier)** | SABRE baseline: lookahead heuristic ($W_E = 0.5$), decay factor anti-thrashing, reverse-traversal layout pass (21 SWAPs) |
+| `part2/router_improved.py` | **Our Implementation (Stretch Tier)** | Stretch router: topological hub multi-seeding + critical-path ASAP depth-aware tie-breaking (**19 SWAPs**, strictly beats Qiskit SABRE's 20 SWAPs) |
+| `tests/test_router.py` | **Unit Tests** | Interface compliance, benchmark tests, and output permutation inversion |
+| `ablation_study.py` | **Study & Benchmark** | Runs full ablation across Ref, Forward-Only, Baseline, Qiskit, and Improved routers |
+| `stress_study.py` | **Simulator Stress Study** | Measures overhead of routing on Part 1's C++ statevector simulator |
+| `docs/equivalence_note.md` | **Documentation** | Mathematical and programmatic explanation of output permutation tracking and statevector equivalence |
+| `build_part2_report.py` | **Report Builder** | Generates the 4-page IEEE/ACM styled PDF report |
+| `part2_report.pdf` | **Final Deliverable** | Exactly 4-page scientific report |
+| `results/mine.csv` | **Benchmark Results** | Official grader output CSV |
+| `results/part2_benchmarks.csv` | **Benchmark Results** | Comprehensive metrics table |
+| `results/ablation.png` | **Figure** | SWAP count ablation visualization |
+| `results/simulator_stress.png`| **Figure** | Depth and 2Q gate overhead scaling |
+
+---
+
+## Part 2 Quick Reference & Commands
+
+```bash
+# 1. Run unit tests for router
+python tests/test_router.py
+
+# 2. Run instructor route harness (Baseline & Improved)
+python part2/grader/route_harness.py --router router --improved router_improved --csv results/mine.csv
+
+# 3. Run ablation study
+python ablation_study.py
+
+# 4. Run simulator stress study
+python stress_study.py
+
+# 5. Build Part 2 PDF report
+python build_part2_report.py
+```
+
+---
+
+## Part 2 Submission Checklist
+
+- [x] Baseline router (`part2/router.py`) passes legality (100%) and equivalence ($F = 1.000000 \ge 0.999$)
+- [x] Improved router (`part2/router_improved.py`) strictly beats Qiskit SABRE (19 vs. 20 SWAPs)
+- [x] All 7 benchmark circuits evaluated on line, grid, and heavy-hex topologies
+- [x] Output permutation equivalence derivation documented in `docs/equivalence_note.md`
+- [x] Ablation study and simulator stress plots generated in `results/`
+- [x] Final report `part2_report.pdf` compiled to exactly 4 pages matching Part 1 format
+- [x] `design_journal.md` updated with Nov 1–17 entries and Part 2 summary
+

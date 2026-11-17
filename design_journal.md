@@ -1,4 +1,4 @@
-# Design journal — COL8422 Project Part 1
+# Design journal — COL8422 Project (Parts 1 & 2)
 
 Weekly log of implementation decisions and dead ends, one section per member
 per week. Each member's entries describe their own work.
@@ -308,5 +308,13 @@ per week. Each member's entries describe their own work.
 - **Equivalence Note (`docs/equivalence_note.md`):**
   - Formulated mathematical derivation and programmatic explanation of output layout permutation tracking and inversion.
   - Documented empirical fidelity evidence ($F = 1.000000$ across all 7 benchmark circuits).
-- **Final Report & Oral Defense Preparation:**
-  - Synthesized Part 2 short report covering problem formulation, SABRE mechanics, ablation results, Qiskit benchmark comparisons, and defense questions.
+- **Final Report & Deliverables:**
+  - Synthesized Part 2 final report (matching Part 1 IEEE/ACM scientific report format across exactly 4 pages) covering problem formulation, SABRE mechanics, ablation results, Qiskit benchmark comparisons, simulator stress analysis, and scalability trade-offs.
+
+---
+
+## Part 2 integration summary
+
+- Baseline router (`part2/router.py`) and stretch improved router (`part2/router_improved.py`) pass 100% of legality gates (all 2Q gates mapped onto device coupling edges) and circuit equivalence verification ($F = 1.000000 \ge 0.999$).
+- Baseline router achieves 21 SWAPs; Improved router with topological hub multi-seeding and critical-path depth-aware tie-breaking achieves 19 SWAPs across the 7 benchmark suites, beating Qiskit SABRE (20 SWAPs).
+- Full ablation suite (`ablation_study.py`), simulator stress study (`stress_study.py`), benchmark CSVs (`results/mine.csv`, `results/part2_benchmarks.csv`), equivalence derivation (`docs/equivalence_note.md`), unit tests (`tests/test_router.py`), and final 4-page report (`part2_report.pdf`) generated and verified.

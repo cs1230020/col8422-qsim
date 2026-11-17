@@ -1,7 +1,6 @@
 # Mirrors the evaluation machine as closely as GitHub allows
 # (Ubuntu 22.04, GCC 12, Python 3.10) to catch hardcoded paths and
-# Makefile problems early. A backend that isn't implemented yet shows red;
-# the other backends still run (fail-fast is off).
+# Makefile problems early.
 name: harness
 
 on:
@@ -9,7 +8,7 @@ on:
   pull_request:
 
 jobs:
-  harness:
+  part1-harness:
     runs-on: ubuntu-22.04
     strategy:
       fail-fast: false
@@ -34,3 +33,21 @@ jobs:
       - name: Integration layer tests (once)
         if: matrix.backend == 'dd'
         run: python tests/test_integration.py
+
+  part2-routing:
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.10"
+      - name: Install Python deps
+        run: pip install -r requirements.txt
+      - name: Build with plain make (GCC 12)
+        run: make CXX=g++-12
+      - name: Router unit tests
+        run: python tests/test_router.py
+      - name: Route harness (Baseline & Improved)
+        run: python part2/grader/route_harness.py --router router --improved router_improved --csv results/mine.csv
+      - name: Build Part 2 report
+        run: python build_part2_report.py
