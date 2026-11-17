@@ -71,6 +71,11 @@ def test_all_backends_agree():
                     assert val < 1e-9, (name, r)
 
 
+def test_check_part2():
+    res = I.check_part2()
+    assert res == 0, f"check_part2 returned non-zero exit code: {res}"
+
+
 TESTS = [v for k, v in sorted(globals().items()) if k.startswith("test_")]
 
 if __name__ == "__main__":

@@ -267,9 +267,29 @@ def check_all() -> int:
     return worst
 
 
+def check_part2() -> int:
+    """Instructor route harness on baseline and improved routers."""
+    harness_path = ROOT / "part2" / "grader" / "route_harness.py"
+    if not harness_path.exists():
+        print("  part2 route harness not found")
+        return 1
+    proc = subprocess.run([
+        sys.executable, str(harness_path),
+        "--router", "router",
+        "--improved", "router_improved",
+        "--csv", str(ROOT / "results" / "mine.csv")
+    ], cwd=ROOT, capture_output=True, text=True)
+    summary_lines = [l.strip() for l in proc.stdout.splitlines() if "Improvement:" in l or "total SWAPs" in l or "gate: ALL PASS" in l]
+    summary = " | ".join(summary_lines) if summary_lines else ("OK" if proc.returncode == 0 else "FAIL")
+    print(f"  {'part2-route':<12} exit {proc.returncode}  {summary}")
+    return proc.returncode
+
+
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--check-all", action="store_true", help="run harness.py for all four backends")
+    ap.add_argument("--part2", action="store_true", help="run route_harness.py for Part 2 routers")
+    ap.add_argument("--check-all-parts", action="store_true", help="run both Part 1 and Part 2 harnesses")
     ap.add_argument("--circuit", choices=["ghz", "qft", "bv", "qaoa_1d", "near_clifford", "random_universal"])
     ap.add_argument("--n", type=int, default=10)
     ap.add_argument("--backend", default="all", help="auto | all | " + " | ".join(BACKENDS))
@@ -277,6 +297,12 @@ def main(argv=None) -> int:
     a = ap.parse_args(argv)
     if a.check_all:
         return check_all()
+    if a.part2:
+        return check_part2()
+    if a.check_all_parts:
+        w1 = check_all()
+        w2 = check_part2()
+        return max(w1, w2)
     if a.demo:
         for name in ("ghz", "qft", "bv", "qaoa_1d", "near_clifford", "random_universal"):
             c = named_circuit(name, 10)
