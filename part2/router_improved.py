@@ -40,6 +40,9 @@ class Router:
         self.edges = list(edges)
         self.adj = neighbours(self.edges)
         self.n_phys = 1 + max((max(u, v) for u, v in self.edges), default=0)
+        # Release valve: SWAPs allowed without executing any gate before the
+        # closest pending gate is routed directly (same bound as Qiskit's SabreSwap).
+        self.stall_limit = 10 * self.n_phys
         self.lookahead_weight = lookahead_weight
         self.lookahead_window = lookahead_window
         self.decay_delta = decay_delta
@@ -176,6 +179,7 @@ class Router:
 
         executed = 0
         swaps_count = 0
+        stall = 0  # SWAPs inserted since the last executed gate
 
         while executed < m:
             # 1. Execute all ready gates in the front layer
@@ -198,6 +202,7 @@ class Router:
                     F.remove(idx)
                     executed += 1
                     progress = True
+                    stall = 0
                     if record_ops:
                         if not op.is_2q:
                             p = pos[op.qubits[0]]
@@ -220,6 +225,33 @@ class Router:
 
             if executed == m:
                 break
+
+            # Release valve: if the heuristic has inserted too many SWAPs without
+            # executing a gate (it can oscillate between equally scored SWAPs),
+            # move the closest pending two-qubit gate together along a shortest
+            # path. This guarantees termination; on ordinary circuits it never fires.
+            if stall > self.stall_limit:
+                idx = min(
+                    (i for i in F if ops[i].is_2q),
+                    key=lambda i: (self.dist[pos[ops[i].qubits[0]]][pos[ops[i].qubits[1]]], i),
+                )
+                la, lb = ops[idx].qubits
+                path = shortest_path(self.adj, pos[la], pos[lb])
+                for u, v in zip(path[:-2], path[1:-1]):
+                    if record_ops:
+                        d = 1 + max(level[u], level[v])
+                        level[u] = d
+                        level[v] = d
+                        out_ops.append(Op("SWAP", (u, v)))
+                    lu, lv = occ[u], occ[v]
+                    occ[u], occ[v] = lv, lu
+                    if lu is not None:
+                        pos[lu] = v
+                    if lv is not None:
+                        pos[lv] = u
+                    swaps_count += 1
+                stall = 0
+                continue
 
             # 2. Build extended set E by looking ahead up to W gates in DAG
             E: list[int] = []
@@ -315,6 +347,7 @@ class Router:
             decay[u] += self.decay_delta
             decay[v] += self.decay_delta
             swaps_count += 1
+            stall += 1
 
         return pos, swaps_count, out_ops
 
